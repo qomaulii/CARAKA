@@ -36,7 +36,7 @@ export const activities: Activity[] = [
     id: "self-expression",
     number: "03",
     title: "Self-Expression",
-    subtitle: "Ayo, bercerita!",
+    subtitle: "Ayo, ungkapkan!",
     description:
       "Sampaikan pendapat, ceritakan gagasan, dan latih keberanian berbicara.",
     icon: "bi-chat-square-text",

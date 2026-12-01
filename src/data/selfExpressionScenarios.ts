@@ -1,266 +1,222 @@
+
+import scenarioBank from "@/data/selfExpressionScenarios.json";
+
 import type {
-  SelfExpressionAgeBand,
+  SelfExpressionComplexity,
   SelfExpressionGrade,
   SelfExpressionScenario,
+  SelfExpressionScenarioAgeBand,
+  SelfExpressionVisualCategory,
 } from "@/lib/selfExpressionTypes";
 
-export function getSelfExpressionAgeBand(
+// Struktur mentah yang digunakan dalam berkas JSON.
+interface RawScenarioSeed {
+  id: string;
+  grade: SelfExpressionGrade;
+  title: string;
+  complexity: SelfExpressionComplexity;
+  situation: string;
+  focus: string;
+  visualCategory: SelfExpressionVisualCategory;
+  keywords: string[];
+  acceptable: string[];
+  unsafe: string[];
+  safeAlternative: string;
+}
+
+// Target bank: 50 skenario untuk setiap kelas.
+const EXPECTED_DISTRIBUTION: Record<
+  SelfExpressionGrade,
+  Record<SelfExpressionComplexity, number>
+> = {
+  3: { simple: 15, medium: 20, complex: 15 },
+  4: { simple: 15, medium: 20, complex: 15 },
+  5: { simple: 15, medium: 20, complex: 15 },
+  6: { simple: 15, medium: 20, complex: 15 },
+};
+
+const VALID_VISUAL_CATEGORIES: SelfExpressionVisualCategory[] = [
+  "friendship",
+  "school",
+  "family",
+  "environment",
+  "responsibility",
+  "cooperation",
+  "honesty",
+  "digital",
+  "safety",
+  "community",
+];
+
+// JSON diubah ke tipe data yang digunakan aplikasi.
+const rawScenarios = scenarioBank as unknown as RawScenarioSeed[];
+
+// Validasi dijalankan ketika modul dimuat agar data yang keliru
+// tidak diam-diam digunakan oleh fitur Self-Expression.
+function validateScenarioBank(scenarios: RawScenarioSeed[]): void {
+  if (!Array.isArray(scenarios)) {
+    throw new Error("Bank Self-Expression harus berbentuk array JSON.");
+  }
+
+  if (scenarios.length !== 200) {
+    throw new Error(
+      `Jumlah skenario tidak sesuai. Ditemukan ${scenarios.length}, seharusnya 200.`,
+    );
+  }
+
+  const scenarioIds = new Set<string>();
+
+  for (const [index, scenario] of scenarios.entries()) {
+    const location = `Indeks JSON ${index}`;
+
+    if (!scenario.id?.trim()) {
+      throw new Error(`${location}: ID skenario kosong.`);
+    }
+
+    if (scenarioIds.has(scenario.id)) {
+      throw new Error(`ID skenario duplikat ditemukan: ${scenario.id}.`);
+    }
+
+    scenarioIds.add(scenario.id);
+
+    if (![3, 4, 5, 6].includes(scenario.grade)) {
+      throw new Error(`${location}: kelas harus bernilai 3, 4, 5, atau 6.`);
+    }
+
+    if (!scenario.title?.trim()) {
+      throw new Error(`${location}: judul skenario kosong.`);
+    }
+
+    if (!scenario.situation?.trim()) {
+      throw new Error(`${location}: situasi skenario kosong.`);
+    }
+
+    if (!scenario.focus?.trim()) {
+      throw new Error(`${location}: fokus skenario kosong.`);
+    }
+
+    if (!scenario.safeAlternative?.trim()) {
+      throw new Error(`${location}: alternatif tindakan aman kosong.`);
+    }
+
+    if (!VALID_VISUAL_CATEGORIES.includes(scenario.visualCategory)) {
+      throw new Error(
+        `${location}: kategori visual tidak valid pada ${scenario.id}.`,
+      );
+    }
+
+    if (!["simple", "medium", "complex"].includes(scenario.complexity)) {
+      throw new Error(
+        `${location}: kompleksitas tidak valid pada ${scenario.id}.`,
+      );
+    }
+
+    const validStringArray = (items: string[]): boolean =>
+      Array.isArray(items) &&
+      items.length > 0 &&
+      items.every(
+        (item) => typeof item === "string" && item.trim().length > 0,
+      );
+
+    if (
+      !validStringArray(scenario.keywords) ||
+      !validStringArray(scenario.acceptable) ||
+      !validStringArray(scenario.unsafe)
+    ) {
+      throw new Error(
+        `${location}: keywords, acceptable, atau unsafe tidak valid pada ${scenario.id}.`,
+      );
+    }
+  }
+
+  // Memastikan setiap kelas memiliki 50 skenario dengan distribusi 15/20/15.
+  for (const grade of [3, 4, 5, 6] as const) {
+    const gradeScenarios = scenarios.filter(
+      (scenario) => scenario.grade === grade,
+    );
+
+    if (gradeScenarios.length !== 50) {
+      throw new Error(
+        `Kelas ${grade} memiliki ${gradeScenarios.length} skenario, seharusnya 50.`,
+      );
+    }
+
+    for (const complexity of [
+      "simple",
+      "medium",
+      "complex",
+    ] as const) {
+      const actualCount = gradeScenarios.filter(
+        (scenario) => scenario.complexity === complexity,
+      ).length;
+
+      const expectedCount = EXPECTED_DISTRIBUTION[grade][complexity];
+
+      if (actualCount !== expectedCount) {
+        throw new Error(
+          `Kelas ${grade}, ${complexity}: ditemukan ${actualCount}, seharusnya ${expectedCount}.`,
+        );
+      }
+    }
+  }
+}
+
+// Konversi kelas menjadi kelompok usia skenario.
+function getAgeBandFromGrade(
   grade: SelfExpressionGrade,
-): SelfExpressionAgeBand {
+): SelfExpressionScenarioAgeBand {
   return grade <= 4 ? "kelas-3-4" : "kelas-5-6";
 }
 
-export const SELF_EXPRESSION_SCENARIOS: SelfExpressionScenario[] = [
-  {
-    id: "se-teman-sendirian-34",
-    title: "Teman yang duduk sendirian",
-    ageBand: "kelas-3-4",
-    complexity: "simple",
-    situation:
-      "Saat jam istirahat, seorang anak melihat temannya duduk sendirian di bangku kelas sementara teman-teman lainnya sedang bermain bersama di halaman.",
-    questions: [
-      "Menurutmu, bagaimana perasaan anak yang duduk sendirian itu?",
-      "Apa yang akan kamu lakukan jika berada dalam situasi tersebut?",
-      "Mengapa kamu memilih tindakan itu?",
-    ],
-    scenarioKeywords: [
-      "teman",
-      "sendirian",
-      "istirahat",
-      "duduk",
-      "bermain",
-      "mengajak",
-      "halaman",
-      "kelas",
-    ],
+// Mengubah satu objek JSON menjadi skenario yang siap digunakan aplikasi.
+function buildScenario(seed: RawScenarioSeed): SelfExpressionScenario {
+  const questions: [string, string, string] = [
+    `Bagaimana perasaan atau pendapatmu ketika menghadapi ${seed.focus}?`,
+    "Apa yang akan kamu lakukan jika berada dalam situasi tersebut?",
+    "Mengapa kamu memilih tindakan itu?",
+  ];
+
+  return {
+    id: seed.id,
+    title: seed.title,
+    grade: seed.grade,
+    ageBand: getAgeBandFromGrade(seed.grade),
+    complexity: seed.complexity,
+    situation: seed.situation,
+    questions,
+    scenarioKeywords: seed.keywords,
     guidancePrompts: [
-      "Bayangkan bagaimana rasanya jika kamu duduk sendiri saat teman lain bermain.",
-      "Pikirkan satu hal sederhana yang bisa kamu katakan atau lakukan kepadanya.",
-      "Tambahkan kata 'karena' atau 'supaya' untuk menjelaskan alasan pilihanmu.",
+      `Perhatikan keadaan yang terjadi dalam situasi ${seed.focus}.`,
+      "Pikirkan tindakan yang dapat dilakukan dengan mempertimbangkan keadaan dan orang-orang yang terlibat.",
+      "Jelaskan alasan pilihanmu serta dampak yang ingin kamu capai.",
     ],
-  },
-  {
-    id: "se-antre-kantin-34",
-    title: "Antre di kantin sekolah",
-    ageBand: "kelas-3-4",
-    complexity: "simple",
-    situation:
-      "Saat jam istirahat, antrean di kantin cukup panjang. Tiba-tiba ada teman yang langsung berdiri di barisan paling depan tanpa mengantre.",
-    questions: [
-      "Menurutmu, bagaimana perasaan anak-anak yang sudah lama mengantre?",
-      "Apa yang akan kamu lakukan saat melihat kejadian itu?",
-      "Mengapa kamu memilih tindakan tersebut?",
-    ],
-    scenarioKeywords: [
-      "antre",
-      "kantin",
-      "barisan",
-      "depan",
-      "menunggu",
-      "giliran",
-      "tertib",
-      "teman",
-    ],
-    guidancePrompts: [
-      "Ceritakan perasaan anak-anak yang sudah menunggu sesuai urutan.",
-      "Jelaskan cara yang sopan untuk mengingatkan temanmu atau menjaga antrean.",
-      "Jelaskan alasan mengapa pilihan tindakanmu baik dilakukan.",
-    ],
-  },
-  {
-    id: "se-sampah-halaman-34",
-    title: "Sampah di halaman sekolah",
-    ageBand: "kelas-3-4",
-    complexity: "medium",
-    situation:
-      "Setelah jam istirahat, banyak bungkus makanan berserakan di halaman sekolah. Beberapa siswa hanya melewatinya tanpa memungut sampah tersebut.",
-    questions: [
-      "Bagaimana perasaanmu melihat halaman sekolah yang kotor oleh sampah?",
-      "Apa yang akan kamu lakukan dalam situasi itu?",
-      "Mengapa kamu memilih tindakan tersebut?",
-    ],
-    scenarioKeywords: [
-      "sampah",
-      "halaman",
-      "sekolah",
-      "bersih",
-      "kotor",
-      "bungkus",
-      "membuang",
-      "tempat sampah",
-    ],
-    guidancePrompts: [
-      "Sampaikan perasaanmu saat melihat lingkungan sekolah menjadi kotor.",
-      "Sebutkan tindakan nyata yang bisa kamu lakukan sendiri atau bersama teman.",
-      "Jelaskan alasan mengapa halaman sekolah perlu dijaga kebersihannya.",
-    ],
-  },
-  {
-    id: "se-pinjam-penghapus-34",
-    title: "Penghapus teman terjatuh dan hilang",
-    ageBand: "kelas-3-4",
-    complexity: "medium",
-    situation:
-      "Kamu meminjam penghapus milik teman sebangkumu. Saat mengembalikannya, penghapus itu tidak sengaja terjatuh dan tidak langsung ditemukan.",
-    questions: [
-      "Menurutmu, bagaimana perasaan temanmu jika penghapusnya hilang?",
-      "Apa yang akan kamu lakukan untuk menghadapi situasi itu?",
-      "Mengapa kamu memilih tindakan tersebut?",
-    ],
-    scenarioKeywords: [
-      "penghapus",
-      "pinjam",
-      "teman",
-      "hilang",
-      "jatuh",
-      "mencari",
-      "maaf",
-      "mengganti",
-    ],
-    guidancePrompts: [
-      "Pikirkan bagaimana perasaan temanmu ketika barang miliknya hilang.",
-      "Jelaskan langkah jujur yang akan kamu ambil kepada temanmu.",
-      "Berikan alasan mengapa tindakan tersebut penting untuk pertemanan kalian.",
-    ],
-  },
-  {
-    id: "se-bawa-buku-34",
-    title: "Teman kesulitan membawa tumpukan buku",
-    ageBand: "kelas-3-4",
-    complexity: "complex",
-    situation:
-      "Di lorong sekolah, kamu melihat seorang teman berjalan pelan sambil membawa tumpukan buku yang hampir jatuh, padahal kamu sedang terburu-buru menuju lapangan olahraga.",
-    questions: [
-      "Menurutmu, bagaimana perasaan teman yang membawa buku berat itu?",
-      "Apa yang akan kamu lakukan saat berada di situasi tersebut?",
-      "Mengapa kamu memilih tindakan itu meskipun sedang terburu-buru?",
-    ],
-    scenarioKeywords: [
-      "buku",
-      "membawa",
-      "membantu",
-      "jatuh",
-      "teman",
-      "lorong",
-      "olahraga",
-      "menolong",
-    ],
-    guidancePrompts: [
-      "Ungkapkan perasaan temanmu yang kesulitan membawa buku sendirian.",
-      "Jelaskan pilihanmu antara langsung pergi atau meluangkan waktu sebentar membantu.",
-      "Tuliskan alasan yang mendasari keputusanmu.",
-    ],
-  },
-  {
-    id: "se-teman-baru-56",
-    title: "Siswa baru yang tampak canggung",
-    ageBand: "kelas-5-6",
-    complexity: "simple",
-    situation:
-      "Ada siswa pindahan baru di kelasmu. Pada hari pertamanya, ia terlihat bingung saat mencari kelompok untuk kegiatan belajar berpasangan.",
-    questions: [
-      "Menurutmu, bagaimana perasaan siswa baru tersebut?",
-      "Apa yang akan kamu lakukan jika berada di kelas itu?",
-      "Mengapa kamu memilih tindakan tersebut?",
-    ],
-    scenarioKeywords: [
-      "baru",
-      "siswa",
-      "kelompok",
-      "bingung",
-      "kelas",
-      "mengajak",
-      "berkenalan",
-      "teman",
-    ],
-    guidancePrompts: [
-      "Jelaskan kemungkinan perasaan siswa yang baru pindah ke sekolah baru.",
-      "Tuliskan sikap atau tindakan yang bisa membuat ia merasa diterima.",
-      "Sertakan alasan mengapa tindakanmu dapat membantu situasi tersebut.",
-    ],
-  },
-  {
-    id: "se-beda-pendapat-56",
-    title: "Berbeda pendapat dalam kelompok",
-    ageBand: "kelas-5-6",
-    complexity: "medium",
-    situation:
-      "Kelompokmu sedang membuat poster tugas sekolah. Kamu punya ide berbeda dari sebagian besar anggota kelompok, dan mereka belum sempat mendengarkan usulanmu.",
-    questions: [
-      "Bagaimana perasaanmu ketika idemu belum didengarkan oleh kelompok?",
-      "Apa yang akan kamu lakukan untuk menyampaikan pendapat dan menyelesaikan perbedaan itu?",
-      "Mengapa cara tersebut menurutmu paling tepat?",
-    ],
-    scenarioKeywords: [
-      "pendapat",
-      "kelompok",
-      "poster",
-      "ide",
-      "diskusi",
-      "sepakat",
-      "mendengarkan",
-      "sopan",
-    ],
-    guidancePrompts: [
-      "Ceritakan perasaanmu saat usulanmu belum mendapat perhatian.",
-      "Jelaskan bagaimana cara menyampaikan ide secara sopan dan menghargai teman lain.",
-      "Jelaskan alasan mengapa cara itu dapat membantu kelompok mencapai kesepakatan.",
-    ],
-  },
-  {
-    id: "se-sampah-halaman-56",
-    title: "Kebiasaan membuang sampah sembarangan",
-    ageBand: "kelas-5-6",
-    complexity: "medium",
-    situation:
-      "Di halaman sekolah sering terlihat sampah plastik setelah jam istirahat. Beberapa teman menganggap hal itu biasa saja karena ada petugas kebersihan.",
-    questions: [
-      "Bagaimana perasaan atau pendapatmu terhadap anggapan tersebut?",
-      "Apa yang akan kamu lakukan untuk mengajak teman-teman lebih peduli?",
-      "Mengapa tindakan yang kamu pilih penting bagi warga sekolah?",
-    ],
-    scenarioKeywords: [
-      "sampah",
-      "sekolah",
-      "kebersihan",
-      "petugas",
-      "peduli",
-      "mengajak",
-      "lingkungan",
-      "tanggung jawab",
-    ],
-    guidancePrompts: [
-      "Sampaikan pendapatmu tentang tanggung jawab menjaga kebersihan sekolah.",
-      "Sebutkan tindakan atau ajakan yang bisa kamu lakukan bersama teman.",
-      "Tambahkan alasan dampak baik dari tindakan yang kamu pilih.",
-    ],
-  },
-  {
-    id: "se-tugas-vs-main-56",
-    title: "Ajakan bermain saat tugas belum selesai",
-    ageBand: "kelas-5-6",
-    complexity: "complex",
-    situation:
-      "Sepulang sekolah, teman dekatmu mengajak bermain gim bersama, padahal tugas kelompok yang menjadi bagianmu harus dikumpulkan besok pagi dan belum selesai.",
-    questions: [
-      "Bagaimana perasaanmu saat dihadapkan pada ajakan teman dan tanggung jawab tugas?",
-      "Apa keputusan yang akan kamu ambil dan bagaimana kamu menyampaikannya kepada temanmu?",
-      "Mengapa kamu memilih keputusan tersebut?",
-    ],
-    scenarioKeywords: [
-      "tugas",
-      "bermain",
-      "teman",
-      "tanggung jawab",
-      "kelompok",
-      "selesai",
-      "menolak",
-      "menjelaskan",
-    ],
-    guidancePrompts: [
-      "Ceritakan perasaanmu ketika harus memilih antara bermain dan menyelesaikan tugas.",
-      "Jelaskan pilihan tindakanmu serta cara berbicara yang baik kepada temanmu.",
-      "Sertakan alasan yang mempertimbangkan dampak bagi dirimu dan kelompok.",
-    ],
-  },
-];
+    visualCategory: seed.visualCategory,
+
+    // Panduan evaluasi menilai tindakan dan alasan, bukan benar atau salahnya pendapat pribadi.
+    evaluationGuide: {
+      acceptableActionTerms: seed.acceptable,
+      unsafeActionTerms: seed.unsafe,
+      safeAlternative: seed.safeAlternative,
+      constructiveFeedback:
+        `Pilihanmu menunjukkan perhatian terhadap ${seed.focus}. Kamu juga sudah memberikan alasan atas tindakan yang dipilih.`,
+      improvementFeedback:
+        "Kamu sudah menyampaikan pendapat. Coba jelaskan tindakan yang akan kamu lakukan dan tambahkan alasan yang mendukung pilihanmu.",
+      safetyFeedback:
+        `Pilihan tindakan tersebut perlu dipertimbangkan kembali karena dapat merugikan atau membahayakan. ${seed.safeAlternative}`,
+    },
+  };
+}
+
+// Validasi sebelum bank data diekspor ke komponen aplikasi.
+validateScenarioBank(rawScenarios);
+
+// Skenario aktif hanya berasal dari JSON, tanpa penggabungan data legacy.
+export const SELF_EXPRESSION_SCENARIOS: SelfExpressionScenario[] =
+  rawScenarios.map(buildScenario);
+
+// Fungsi ini tetap diekspor agar kompatibel dengan pemanggil yang sudah ada.
+export function getSelfExpressionAgeBand(
+  grade: SelfExpressionGrade,
+): SelfExpressionScenarioAgeBand {
+  return getAgeBandFromGrade(grade);
+}
