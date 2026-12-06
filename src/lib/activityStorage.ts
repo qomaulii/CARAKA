@@ -1,3 +1,4 @@
+import { getUserScopedStorageKey } from "@/lib/userScopedStorage";
 
 export type ActivityType =
   | "knowledge"
@@ -8,6 +9,22 @@ export type LearningDifficulty =
   | "Mudah"
   | "Sedang"
   | "Menantang";
+
+// PERUBAHAN: kompleksitas yang digunakan pada aktivitas adaptif.
+export type ActivityComplexity = "simple" | "medium" | "complex";
+
+// PERUBAHAN: status evaluasi khusus aktivitas Self-Expression.
+export type ActivityEvaluationStatus =
+  | "constructive"
+  | "needs-guidance"
+  | "unsafe"
+  | "incomplete";
+
+// PERUBAHAN: indikator analisis yang dapat ditampilkan pada riwayat.
+export interface ActivityHistoryIndicator {
+  label: string;
+  value: string | number | boolean;
+}
 
 export interface ActivityHistoryResponse {
   label: string;
@@ -31,6 +48,13 @@ export interface ActivityHistoryRecord {
   correctCount?: number;
   grade?: number;
   category?: string;
+
+  // PERUBAHAN: metadata opsional agar data riwayat lama tetap kompatibel.
+  durationSeconds?: number;
+  complexityUsed?: ActivityComplexity;
+  analysisSummary?: string;
+  analysisIndicators?: ActivityHistoryIndicator[];
+  evaluationStatus?: ActivityEvaluationStatus;
 }
 
 export interface AdaptiveLearningRecommendation {
@@ -46,8 +70,43 @@ export interface AdaptiveLearningRecommendation {
 
 type NewActivityHistory = Omit<ActivityHistoryRecord, "id">;
 
-const STORAGE_KEY = "cakara:activity-history:v1";
+const STORAGE_KEY = "activity-history:v1";
 const MAX_HISTORY = 50;
+
+// PERUBAHAN: daftar nilai yang diterima oleh validator metadata.
+const VALID_COMPLEXITIES: ActivityComplexity[] = [
+  "simple",
+  "medium",
+  "complex",
+];
+
+const VALID_EVALUATION_STATUSES: ActivityEvaluationStatus[] = [
+  "constructive",
+  "needs-guidance",
+  "unsafe",
+  "incomplete",
+];
+
+// PERUBAHAN: validator indikator analisis agar data tidak valid diabaikan.
+function isActivityHistoryIndicator(
+  value: unknown,
+): value is ActivityHistoryIndicator {
+  if (typeof value !== "object" || value === null) return false;
+
+  const indicator = value as Record<string, unknown>;
+
+  const validValue =
+    typeof indicator.value === "string" ||
+    typeof indicator.value === "boolean" ||
+    (typeof indicator.value === "number" &&
+      Number.isFinite(indicator.value));
+
+  return (
+    typeof indicator.label === "string" &&
+    indicator.label.trim().length > 0 &&
+    validValue
+  );
+}
 
 // PERBAIKAN: Batas minimum data sebelum sistem memberikan rekomendasi.
 const MIN_RESPONSES_FOR_RECOMMENDATION = 5;
@@ -83,6 +142,49 @@ function isActivityHistoryRecord(
     return false;
   }
 
+    // PERUBAHAN: metadata baru divalidasi hanya jika tersedia.
+  if (
+    record.durationSeconds !== undefined &&
+    (typeof record.durationSeconds !== "number" ||
+      !Number.isFinite(record.durationSeconds) ||
+      record.durationSeconds < 0)
+  ) {
+    return false;
+  }
+
+  if (
+    record.complexityUsed !== undefined &&
+    !VALID_COMPLEXITIES.includes(
+      record.complexityUsed as ActivityComplexity,
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    record.analysisSummary !== undefined &&
+    typeof record.analysisSummary !== "string"
+  ) {
+    return false;
+  }
+
+  if (
+    record.evaluationStatus !== undefined &&
+    !VALID_EVALUATION_STATUSES.includes(
+      record.evaluationStatus as ActivityEvaluationStatus,
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    record.analysisIndicators !== undefined &&
+    (!Array.isArray(record.analysisIndicators) ||
+      !record.analysisIndicators.every(isActivityHistoryIndicator))
+  ) {
+    return false;
+  }
+
   return record.responses.every((response: unknown) => {
     if (typeof response !== "object" || response === null) {
       return false;
@@ -102,11 +204,11 @@ function isActivityHistoryRecord(
 // 2. MEMBACA RIWAYAT
 // ============================================================
 
-export function loadActivityHistory(): ActivityHistoryRecord[] {
+export function loadActivityHistory(userId?: string): ActivityHistoryRecord[] {
   if (typeof window === "undefined") return [];
 
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
+    const stored = window.localStorage.getItem(getUserScopedStorageKey(userId, STORAGE_KEY));
 
     if (!stored) return [];
 
@@ -128,11 +230,12 @@ export function loadActivityHistory(): ActivityHistoryRecord[] {
 
 export function saveActivityHistory(
   activity: NewActivityHistory,
+  userId?: string,
 ): boolean {
   if (typeof window === "undefined") return false;
 
   try {
-    const previous = loadActivityHistory();
+    const previous = loadActivityHistory(userId);
 
     const newRecord: ActivityHistoryRecord = {
       ...activity,
@@ -142,7 +245,7 @@ export function saveActivityHistory(
     const updated = [newRecord, ...previous].slice(0, MAX_HISTORY);
 
     window.localStorage.setItem(
-      STORAGE_KEY,
+      getUserScopedStorageKey(userId, STORAGE_KEY),
       JSON.stringify(updated),
     );
 
@@ -182,9 +285,10 @@ function getResponseCategory(
 export function getAdaptiveLearningRecommendation(
   grade?: number,
   selectedCategory?: string,
+  userId?: string,
 ): AdaptiveLearningRecommendation | null {
   // Ambil riwayat Knowledge; filter kelas hanya diterapkan jika parameter grade diberikan.
-  const recentSessions = loadActivityHistory()
+  const recentSessions = loadActivityHistory(userId)
     .filter(
       (record) =>
         record.activity === "knowledge" &&
@@ -347,11 +451,11 @@ export function getAdaptiveLearningRecommendation(
 // 6. MENGHAPUS RIWAYAT
 // ============================================================
 
-export function clearActivityHistory(): boolean {
+export function clearActivityHistory(userId?: string): boolean {
   if (typeof window === "undefined") return false;
 
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(getUserScopedStorageKey(userId, STORAGE_KEY));
     return true;
   } catch (error) {
     console.error("Gagal menghapus riwayat CAKARA:", error);

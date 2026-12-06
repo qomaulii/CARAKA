@@ -1,4 +1,5 @@
 
+import { getUserScopedStorageKey } from "@/lib/userScopedStorage";
 import type {
   SelfExpressionAgeBand,
   SelfExpressionComplexity,
@@ -54,8 +55,8 @@ export const SELF_EXPRESSION_ADAPTIVE_RULES: SelfExpressionRule[] = [
   },
 ];
 
-const PROFILE_STORAGE_PREFIX = "cakara:self-expression:profile:v1:";
-const SESSION_STORAGE_KEY = "cakara:self-expression:sessions:v1";
+const PROFILE_STORAGE_PREFIX = "self-expression:profile:v1:";
+const SESSION_STORAGE_KEY = "self-expression:sessions:v1";
 const MAX_STORED_SESSIONS = 30;
 const COMPLEXITY_ORDER: SelfExpressionComplexity[] = [
   "simple",
@@ -812,9 +813,9 @@ export function evaluateSelfExpressionResponse(
 }
 
 // PERUBAHAN: profil disimpan terpisah untuk setiap kelas dan mode umum.
-function getProfileStorageKey(grade: SelfExpressionGrade | null): string {
+function getProfileStorageKey(grade: SelfExpressionGrade | null, userId?: string): string {
   const profileId = grade === null ? "umum" : `kelas-${grade}`;
-  return `${PROFILE_STORAGE_PREFIX}${profileId}`;
+  return getUserScopedStorageKey(userId, `${PROFILE_STORAGE_PREFIX}${profileId}`);
 }
 
 export function createDefaultSelfExpressionProfile(
@@ -835,6 +836,7 @@ export function createDefaultSelfExpressionProfile(
 export function loadSelfExpressionProfile(
   ageBand: SelfExpressionAgeBand,
   grade: SelfExpressionGrade | null = null,
+  userId?: string,
 ): SelfExpressionProfile {
   const defaultProfile = createDefaultSelfExpressionProfile(
     ageBand,
@@ -844,7 +846,7 @@ export function loadSelfExpressionProfile(
   if (typeof window === "undefined") return defaultProfile;
 
   try {
-    const raw = window.localStorage.getItem(getProfileStorageKey(grade));
+    const raw = window.localStorage.getItem(getProfileStorageKey(grade, userId));
 
     if (!raw) return defaultProfile;
 
@@ -892,12 +894,13 @@ export function loadSelfExpressionProfile(
 
 export function saveSelfExpressionProfile(
   profile: SelfExpressionProfile,
+  userId?: string,
 ): boolean {
   if (typeof window === "undefined") return false;
 
   try {
     window.localStorage.setItem(
-      getProfileStorageKey(profile.grade),
+      getProfileStorageKey(profile.grade, userId),
       JSON.stringify(profile),
     );
 
@@ -909,16 +912,17 @@ export function saveSelfExpressionProfile(
 
 export function saveSelfExpressionSession(
   session: SelfExpressionSessionRecord,
+  userId?: string,
 ): boolean {
   if (typeof window === "undefined") return false;
   try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    const raw = window.localStorage.getItem(getUserScopedStorageKey(userId, SESSION_STORAGE_KEY));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     const previous = Array.isArray(parsed)
       ? (parsed as SelfExpressionSessionRecord[])
       : [];
     window.localStorage.setItem(
-      SESSION_STORAGE_KEY,
+      getUserScopedStorageKey(userId, SESSION_STORAGE_KEY),
       JSON.stringify([...previous, session].slice(-MAX_STORED_SESSIONS)),
     );
     return true;

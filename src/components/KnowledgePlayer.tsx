@@ -4,7 +4,16 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import SiteHeader from "@/components/SiteHeader";
-import { saveActivityHistory } from "@/lib/activityStorage";
+import {
+  getAdaptiveLearningRecommendation,
+  saveActivityHistory,
+} from "@/lib/activityStorage";
+import { useStudentProfile } from "@/components/StudentProfileProvider"; // PERUBAHAN: bank soal mengikuti kelas profil siswa.
+import { getKnowledgeLevelStorageKey } from "@/lib/userScopedStorage";
+import {
+  computeKnowledgeDifficultyChange,
+  syncLearningSession,
+} from "@/lib/learningSessionsSync";
 import {
   CATEGORY_OPTIONS,
   SESSION_SIZE,
@@ -51,6 +60,7 @@ interface CategoryResult {
 // ============================================================
 
 export default function KnowledgePlayer() {
+  const { grade, userId } = useStudentProfile(); // PERUBAHAN: ambil kelas dan identitas akun yang sudah terautentikasi.
   const [category, setCategory] = useState<CategoryFilter>("ALL");
 
   const [phase, setPhase] = useState<QuizPhase>("setup");
@@ -81,11 +91,14 @@ export default function KnowledgePlayer() {
   const [sessionTotal, setSessionTotal] = useState(0);
 
   const [isChecked, setIsChecked] = useState(false);
+  const [quizStartedAt, setQuizStartedAt] = useState<number | null>(null);
+  const [initialLearningLevel, setInitialLearningLevel] =
+    useState<Difficulty | null>(null);
   
   // PERBAIKAN: Jumlah soal dihitung berdasarkan kategori pilihan.
   const availableQuestions = useMemo(
-    () => getQuestionPool(category).length,
-    [category],
+    () => getQuestionPool(category, grade).length,
+    [category, grade],
   );
 
   // ==========================================================
@@ -97,7 +110,7 @@ function startQuiz() {
   setHistorySaveWarning(false);
 
   // PERBAIKAN: Ambil soal berdasarkan kategori pilihan siswa.
-  const pool = getQuestionPool(category);
+  const pool = getQuestionPool(category, grade);
 
   if (pool.length === 0) {
     setSetupError(
@@ -111,7 +124,7 @@ function startQuiz() {
 
   try {
     const storedLevel = localStorage.getItem(
-      `cakara_knowledge_level_${category}`,
+      getKnowledgeLevelStorageKey(category, userId, grade),
     );
 
     if (
@@ -152,6 +165,8 @@ function startQuiz() {
   setQuestionNumber(1);
   setSessionTotal(sessionQuestions.length);
   setIsChecked(false);
+  setInitialLearningLevel(savedLevel);
+  setQuizStartedAt(Date.now());
 
   setPhase("playing");
 }
@@ -266,11 +281,11 @@ function startQuiz() {
       // Gunakan fungsi evaluasi dari lib/knowledge agar aturan adaptif terpusat.
       const nextLearningLevel = evaluateNextLearningLevel(answers);
 
-      // PERBAIKAN: Simpan tingkat belajar secara internal per kategori.
+      // PERBAIKAN: Simpan tingkat belajar secara internal per kategori, akun, dan kelas.
       // Hasil klasifikasi tidak ditampilkan kepada siswa.
       try {
         localStorage.setItem(
-          `cakara_knowledge_level_${category}`,
+          getKnowledgeLevelStorageKey(category, userId, grade),
           nextLearningLevel,
         );
       } catch (error) {
@@ -294,14 +309,21 @@ function startQuiz() {
               (item) => item.key === category,
             )?.name ?? "Kategori tidak diketahui";
 
+      const completedAt = new Date().toISOString();
+      const durationSeconds = quizStartedAt
+        ? Math.max(0, Math.round((Date.now() - quizStartedAt) / 1000))
+        : null;
+
       // PERBAIKAN: Simpan riwayat pengerjaan siswa beserta metadata kategori dan kesulitan.
       const saved = saveActivityHistory({
         activity: "knowledge",
-        completedAt: new Date().toISOString(),
+        completedAt,
         totalItems: answers.length,
+        grade, // PERUBAHAN: simpan kelas agar analisis riwayat sesuai profil.
         score: finalScore,
         correctCount: finalCorrectCount,
         category: categoryName,
+        ...(durationSeconds !== null ? { durationSeconds } : {}),
         responses: answers.map((answer, index) => ({
           label: `Soal ${index + 1} · ${answer.category}`,
           prompt: answer.question,
@@ -313,7 +335,98 @@ function startQuiz() {
             ? answer.explanation
             : `Jawaban yang tepat: ${answer.correctText}. ${answer.explanation}`,
         })),
+      }, userId);
+
+      // Sinkronkan ringkasan sesi ke Supabase agar terbaca pada Dashboard Admin.
+      const sessionCategoryBreakdown = CATEGORY_OPTIONS.flatMap((item) => {
+        const matched = answers.filter((answer) => answer.category === item.name);
+        if (matched.length === 0) return [];
+        const matchedCorrect = matched.filter((answer) => answer.isCorrect).length;
+        return [
+          {
+            category: item.name,
+            total: matched.length,
+            correct: matchedCorrect,
+            accuracy: Math.round((matchedCorrect / matched.length) * 100),
+          },
+        ];
       });
+
+      const sessionDifficultyBreakdown = (["Mudah", "Sedang", "Menantang"] as const)
+        .map((level) => {
+          const matched = answers.filter((answer) => answer.difficulty === level);
+          return {
+            difficulty: level,
+            total: matched.length,
+            correct: matched.filter((answer) => answer.isCorrect).length,
+          };
+        })
+        .filter((item) => item.total > 0);
+
+      const sortedCategories = [...sessionCategoryBreakdown].sort(
+        (a, b) => a.accuracy - b.accuracy,
+      );
+      const sessionWeakest = sortedCategories[0] ?? null;
+      const sessionStrongest = sortedCategories[sortedCategories.length - 1] ?? null;
+
+      const multiSessionRec = getAdaptiveLearningRecommendation(
+        grade,
+        category === "ALL" ? undefined : categoryName,
+        userId,
+      );
+
+      const clientSessionId =
+        typeof window !== "undefined" && window.crypto?.randomUUID
+          ? window.crypto.randomUUID()
+          : `knowledge-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+      void syncLearningSession(
+        {
+          clientSessionId,
+          activityType: "knowledge",
+          grade,
+          completedAt,
+          durationSeconds,
+          category: categoryName,
+          difficultyBefore: initialLearningLevel ?? "Asesmen awal",
+          difficultyAfter: nextLearningLevel,
+          difficultyChange: computeKnowledgeDifficultyChange(
+            initialLearningLevel,
+            nextLearningLevel,
+          ),
+          totalItems: answers.length,
+          correctCount: finalCorrectCount,
+          accuracy: finalScore,
+          indicators: {
+            categoryKey: category,
+            categoryBreakdown: sessionCategoryBreakdown,
+            difficultyBreakdown: sessionDifficultyBreakdown,
+            weakestCategory: sessionWeakest?.category ?? null,
+            weakestCategoryAccuracy: sessionWeakest?.accuracy ?? null,
+            strongestCategory: sessionStrongest?.category ?? null,
+            strongestCategoryAccuracy: sessionStrongest?.accuracy ?? null,
+          },
+          adaptiveRecommendation: {
+            ruleId: "EVALUATE_NEXT_LEARNING_LEVEL",
+            previousLevel: initialLearningLevel,
+            nextLevel: nextLearningLevel,
+            recommendedDifficulty:
+              multiSessionRec?.recommendedDifficulty ?? nextLearningLevel,
+            recommendedCategory:
+              multiSessionRec?.recommendedCategory ??
+              sessionWeakest?.category ??
+              null,
+            recommendedCategoryAccuracy:
+              multiSessionRec?.recommendedCategoryAccuracy ??
+              sessionWeakest?.accuracy ??
+              null,
+            message:
+              multiSessionRec?.message ??
+              `Sesi menghasilkan akurasi ${finalScore}% (${finalCorrectCount}/${answers.length}). Tingkat latihan berikutnya: ${nextLearningLevel}.`,
+          },
+        },
+        userId,
+      );
 
       setHistorySaveWarning(!saved);
       setPhase("result");
@@ -359,6 +472,8 @@ function startQuiz() {
     setQuestionNumber(1);
     setSessionTotal(0);
     setIsChecked(false);
+    setQuizStartedAt(null);
+    setInitialLearningLevel(null);
     setSetupError("");
     setPhase("setup");
     setHistorySaveWarning(false);
@@ -474,6 +589,13 @@ const resultPraise = !strongestCategory
             pembelajaran. Hasil seluruh sesi akan membantu menyesuaikan tingkat
             kesulitan latihan berikutnya.
           </p>
+          {/* PERUBAHAN: kelas ditampilkan sebagai informasi profil yang mengendalikan bank soal. */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCEBF0] bg-white px-4 py-3">
+            <span className="text-sm font-semibold text-[#0C3846]">Materi untuk Kelas {grade}</span>
+            <Link href="/profil?next=/aktivitas/knowledge" className="text-xs font-semibold text-[#2A7387] hover:underline">
+              Ubah profil
+            </Link>
+          </div>
 
           {/* ==================================================
               HALAMAN PERSIAPAN

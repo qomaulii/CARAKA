@@ -2,12 +2,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
   clearActivityHistory,
   loadActivityHistory,
   type ActivityHistoryRecord,
   type ActivityType,
 } from "@/lib/activityStorage";
+import { flushPendingLearningSessions } from "@/lib/learningSessionsSync";
 
 const ACTIVITY_LABELS: Record<ActivityType, string> = {
   knowledge: "Knowledge",
@@ -21,26 +24,61 @@ const ACTIVITY_ICONS: Record<ActivityType, string> = {
   "self-expression": "bi-chat-square-text",
 };
 
+// PERUBAHAN: label evaluasi untuk riwayat Self-Expression.
+const EVALUATION_STATUS_LABELS = {
+  constructive: "Respons konstruktif",
+  "needs-guidance": "Memerlukan panduan",
+  unsafe: "Perlu mempertimbangkan tindakan yang lebih aman",
+  incomplete: "Respons belum lengkap",
+} as const;
+
 export default function ActivityHistory() {
+  const configured = isSupabaseConfigured();
   const [history, setHistory] = useState<ActivityHistoryRecord[]>([]);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(!configured);
   const [confirmClear, setConfirmClear] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [userId, setUserId] = useState<string | null>(null);
 
-// PERBAIKAN: Memuat riwayat secara asinkron setelah komponen terpasang.
+  // PERUBAHAN: Riwayat hanya ditampilkan untuk akun yang sedang terautentikasi.
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setHistory(loadActivityHistory());
+    if (!configured) {
+      return;
+    }
+
+    const supabase = createClient();
+    let mounted = true;
+
+    const loadForCurrentUser = async () => {
+      const { data } = await supabase.auth.getUser();
+      if (!mounted) return;
+      const currentUserId = data.user?.id ?? null;
+      setUserId(currentUserId);
+      setHistory(currentUserId ? loadActivityHistory(currentUserId) : []);
+      if (currentUserId) {
+        void flushPendingLearningSessions(currentUserId);
+      }
       setIsLoaded(true);
-    }, 0);
+    };
+
+    void loadForCurrentUser();
+
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const currentUserId = session?.user.id ?? null;
+      setUserId(currentUserId);
+      setHistory(currentUserId ? loadActivityHistory(currentUserId) : []);
+      setIsLoaded(true);
+    });
 
     return () => {
-        window.clearTimeout(timer);
+      mounted = false;
+      data.subscription.unsubscribe();
     };
-  }, []);
+  }, [configured]);
 
   function handleClearHistory() {
-    const success = clearActivityHistory();
+    if (!userId) return;
+    const success = clearActivityHistory(userId);
 
     if (success) {
       setHistory([]);
@@ -64,7 +102,19 @@ export default function ActivityHistory() {
     });
   }
 
-  if (!isLoaded) return null;
+    // PERUBAHAN: format durasi dalam satuan yang mudah dibaca.
+  function formatDuration(seconds: number): string {
+    const safeSeconds = Math.max(0, Math.floor(seconds));
+    const minutes = Math.floor(safeSeconds / 60);
+    const remainingSeconds = safeSeconds % 60;
+
+    if (minutes === 0) return `${remainingSeconds} detik`;
+    if (remainingSeconds === 0) return `${minutes} menit`;
+
+    return `${minutes} menit ${remainingSeconds} detik`;
+  }
+  
+  if (!isLoaded || !userId) return null;
 
   return (
     <section className="mt-12">
@@ -210,7 +260,75 @@ export default function ActivityHistory() {
                     {record.correctCount}/{record.totalItems} benar
                   </span>
                 )}
+
+                {/* PERUBAHAN: durasi sesi hanya tampil jika memang tersedia. */}
+                {typeof record.durationSeconds === "number" && (
+                  <span className="rounded-full bg-[#F1F7F9] px-3 py-1.5">
+                    {formatDuration(record.durationSeconds)}
+                  </span>
+                )}
+
+                {/* PERUBAHAN: kompleksitas hanya tampil pada aktivitas adaptif. */}
+                {record.complexityUsed && (
+                  <span className="rounded-full bg-[#F1F7F9] px-3 py-1.5">
+                    Tingkat{" "}
+                    {record.complexityUsed === "simple"
+                      ? "Sederhana"
+                      : record.complexityUsed === "medium"
+                        ? "Menengah"
+                        : "Kompleks"}
+                  </span>
+                )}
               </div>
+
+              {/* PERUBAHAN: ringkasan analisis dari Creativity dan Self-Expression. */}
+              {(record.analysisSummary ||
+                record.evaluationStatus ||
+                (record.analysisIndicators && record.analysisIndicators.length > 0)) && (
+                <section className="mt-4 rounded-xl border border-[#DCEBF0] bg-[#F7FBFC] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-[#0C3846]">
+                      Ringkasan analisis
+                    </h4>
+
+                    {record.evaluationStatus && (
+                      <span className="text-xs font-semibold text-[#2A7387]">
+                        {EVALUATION_STATUS_LABELS[record.evaluationStatus]}
+                      </span>
+                    )}
+                  </div>
+
+                  {record.analysisSummary && (
+                    <p className="mt-2 text-sm leading-6 text-[#496C77]">
+                      {record.analysisSummary}
+                    </p>
+                  )}
+
+                  {record.analysisIndicators &&
+                    record.analysisIndicators.length > 0 && (
+                      <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {record.analysisIndicators.map((indicator, index) => (
+                          <div
+                            key={`${record.id}-indicator-${index}`}
+                            className="rounded-lg bg-white px-3 py-2"
+                          >
+                            <dt className="text-xs text-[#65828B]">
+                              {indicator.label}
+                            </dt>
+
+                            <dd className="mt-1 break-words text-sm font-semibold text-[#173B46]">
+                              {typeof indicator.value === "boolean"
+                                ? indicator.value
+                                  ? "Ya"
+                                  : "Tidak"
+                                : String(indicator.value)}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                </section>
+              )}
 
               <details className="mt-5 border-t border-[#DCEBF0] pt-4">
                 <summary className="cursor-pointer text-sm font-semibold text-[#2A7387]">

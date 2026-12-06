@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import AuthHeaderActions from "@/components/auth/AuthHeaderActions";
 
 const navItems = [
   { label: "Beranda", href: "/" },
@@ -61,7 +62,8 @@ export default function SiteHeader() {
             ))}
           </nav>
 
-          <div className="hidden md:block">
+          <div className="hidden items-center gap-3 md:flex">
+            <AuthHeaderActions />
             <Link
               href="/aktivitas"
               className="inline-flex items-center gap-2 rounded-xl bg-[#0C3846] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#2A7387]"
@@ -109,6 +111,9 @@ export default function SiteHeader() {
                 </Link>
               ))}
 
+              <div className="mt-2 flex flex-wrap items-center gap-2 px-2">
+                <AuthHeaderActions onNavigate={() => setMenuOpen(false)} />
+              </div>
               <Link
                 href="/aktivitas"
                 onClick={() => setMenuOpen(false)}

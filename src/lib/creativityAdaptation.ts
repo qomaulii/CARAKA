@@ -1,3 +1,4 @@
+import { getUserScopedStorageKey } from "@/lib/userScopedStorage";
 import type {
   CreativityAgeBand,
   CreativityComplexity,
@@ -54,8 +55,8 @@ export const CREATIVITY_ADAPTIVE_RULES: CreativityRule[] = [
   },
 ];
 
-const PROFILE_STORAGE_PREFIX = "cakara:creativity:profile:v1:";
-const SESSION_STORAGE_KEY = "cakara:creativity:sessions:v1";
+const PROFILE_STORAGE_PREFIX = "creativity:profile:v1:";
+const SESSION_STORAGE_KEY = "creativity:sessions:v1";
 const MAX_STORED_SESSIONS = 30;
 const COMPLEXITY_ORDER: CreativityComplexity[] = ["simple", "medium", "complex"];
 
@@ -154,11 +155,16 @@ export function createDefaultCreativityProfile(ageBand: CreativityAgeBand): Crea
   };
 }
 
-export function loadCreativityProfile(ageBand: CreativityAgeBand): CreativityProfile {
+export function loadCreativityProfile(
+  ageBand: CreativityAgeBand,
+  userId?: string,
+  grade?: number,
+): CreativityProfile {
   if (typeof window === "undefined") return createDefaultCreativityProfile(ageBand);
 
   try {
-    const raw = window.localStorage.getItem(`${PROFILE_STORAGE_PREFIX}${ageBand}`);
+    const profileKey = `${PROFILE_STORAGE_PREFIX}${ageBand}${grade ? `:grade-${grade}` : ""}`;
+    const raw = window.localStorage.getItem(getUserScopedStorageKey(userId, profileKey));
     if (!raw) return createDefaultCreativityProfile(ageBand);
 
     const parsed = JSON.parse(raw) as Partial<CreativityProfile>;
@@ -180,24 +186,29 @@ export function loadCreativityProfile(ageBand: CreativityAgeBand): CreativityPro
   }
 }
 
-export function saveCreativityProfile(profile: CreativityProfile): boolean {
+export function saveCreativityProfile(
+  profile: CreativityProfile,
+  userId?: string,
+  grade?: number,
+): boolean {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(`${PROFILE_STORAGE_PREFIX}${profile.ageBand}`, JSON.stringify(profile));
+    const profileKey = `${PROFILE_STORAGE_PREFIX}${profile.ageBand}${grade ? `:grade-${grade}` : ""}`;
+    window.localStorage.setItem(getUserScopedStorageKey(userId, profileKey), JSON.stringify(profile));
     return true;
   } catch {
     return false;
   }
 }
 
-export function saveCreativitySession(session: CreativitySessionRecord): boolean {
+export function saveCreativitySession(session: CreativitySessionRecord, userId?: string): boolean {
   if (typeof window === "undefined") return false;
   try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    const raw = window.localStorage.getItem(getUserScopedStorageKey(userId, SESSION_STORAGE_KEY));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     const previous = Array.isArray(parsed) ? (parsed as CreativitySessionRecord[]) : [];
     window.localStorage.setItem(
-      SESSION_STORAGE_KEY,
+      getUserScopedStorageKey(userId, SESSION_STORAGE_KEY),
       JSON.stringify([...previous, session].slice(-MAX_STORED_SESSIONS)),
     );
     return true;

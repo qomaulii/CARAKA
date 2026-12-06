@@ -156,14 +156,13 @@ export function isValidQuestion(
 // 4. MENGAMBIL KUMPULAN SOAL
 // ============================================================
 
-// PERBAIKAN: Pemilihan soal cukup berdasarkan kategori.
-// Tidak ada lagi penyaringan berdasarkan kelas.
+// PERUBAHAN: Soal disaring berdasarkan kelas pada profil siswa dan kategori yang dipilih.
 export function getQuestionPool(
   category?: CategoryFilter,
+  grade?: number,
 ): BankQuestion[];
 
-// PERBAIKAN: Kompatibilitas untuk kode lama yang masih
-// memanggil getQuestionPool(grade, category).
+// PERUBAHAN: Pertahankan kompatibilitas pemanggilan lama getQuestionPool(grade, category).
 export function getQuestionPool(
   legacyGrade: number,
   category: CategoryFilter,
@@ -171,13 +170,22 @@ export function getQuestionPool(
 
 export function getQuestionPool(
   categoryOrLegacyGrade: CategoryFilter | number = "ALL",
-  legacyCategory?: CategoryFilter,
+  gradeOrLegacyCategory?: number | CategoryFilter,
 ): BankQuestion[] {
-  // PERBAIKAN: Parameter kelas lama diabaikan.
-  const category =
-    typeof categoryOrLegacyGrade === "number"
-      ? legacyCategory ?? "ALL"
-      : categoryOrLegacyGrade;
+  let category: CategoryFilter;
+  let selectedGrade: number | undefined;
+
+  if (typeof categoryOrLegacyGrade === "number") {
+    selectedGrade = categoryOrLegacyGrade;
+    category = typeof gradeOrLegacyCategory === "string"
+      ? gradeOrLegacyCategory
+      : "ALL";
+  } else {
+    category = categoryOrLegacyGrade;
+    selectedGrade = typeof gradeOrLegacyCategory === "number"
+      ? gradeOrLegacyCategory
+      : undefined;
+  }
 
   const selectedCategories =
     category === "ALL"
@@ -189,7 +197,11 @@ export function getQuestionPool(
       (item): item is QuestionCategory => Boolean(item),
     )
     .flatMap((item) => item.questions ?? [])
-    .filter(isValidQuestion);
+    .filter(isValidQuestion)
+    .filter(
+      (question) =>
+        selectedGrade === undefined || question.grade === selectedGrade,
+    );
 }
 
 // ============================================================

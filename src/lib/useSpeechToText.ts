@@ -63,6 +63,16 @@ export interface UseSpeechToTextOptions {
   maxLength: number;
   onFinalTranscript?: () => void;
   onFallbackToText?: () => void;
+
+  sessionStartedAt?: string | null;
+  onTranscriptSegment?: (segment: SpeechTranscriptSegment) => void;
+}
+
+// PERUBAHAN: metadata transkrip untuk sinkronisasi dengan observasi FER.
+export interface SpeechTranscriptSegment {
+  text: string;
+  capturedAt: string;
+  sessionElapsedMs: number | null;
 }
 
 /**
@@ -75,11 +85,21 @@ export function useSpeechToText({
   maxLength,
   onFinalTranscript,
   onFallbackToText,
+  sessionStartedAt,
+  onTranscriptSegment,
 }: UseSpeechToTextOptions) {
   const [isListening, setIsListening] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  // PERUBAHAN: menyimpan segmen transkrip sementara di memori.
+  const [transcriptSegments, setTranscriptSegments] = useState<
+    SpeechTranscriptSegment[]
+  >([]);
+
+  // PERUBAHAN: ref menjaga nilai waktu sesi dan callback terbaru.
+  const sessionStartedAtRef = useRef(sessionStartedAt);
+  const onTranscriptSegmentRef = useRef(onTranscriptSegment);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const latestValueRef = useRef(value);
@@ -115,6 +135,16 @@ export function useSpeechToText({
     };
   }, []);
 
+  // PERUBAHAN: menjaga waktu mulai sesi tetap aktual.
+  useEffect(() => {
+    sessionStartedAtRef.current = sessionStartedAt;
+  }, [sessionStartedAt]);
+
+  // PERUBAHAN: menjaga callback segmen transkrip tetap aktual.
+  useEffect(() => {
+    onTranscriptSegmentRef.current = onTranscriptSegment;
+  }, [onTranscriptSegment]);
+
   const stopRecording = useCallback(() => {
     const recognition = recognitionRef.current;
     if (!recognition) {
@@ -135,6 +165,13 @@ export function useSpeechToText({
     setInterimTranscript("");
     setStatusMessage("");
     setErrorMessage("");
+
+    // PERUBAHAN: bersihkan metadata transkrip ketika sesi direset.
+    setTranscriptSegments([]);
+  }, []);
+
+  const clearTranscriptSegments = useCallback(() => {
+    setTranscriptSegments([]);
   }, []);
 
   const startRecording = useCallback((): boolean => {
@@ -207,6 +244,25 @@ export function useSpeechToText({
         const updatedText = currentText + separator + acceptedText;
         latestValueRef.current = updatedText;
         onChangeRef.current(updatedText);
+
+        // PERUBAHAN: catat waktu ketika segmen ucapan final diterima.
+        const capturedAtMs = Date.now();
+        const sessionStartMs = sessionStartedAtRef.current
+          ? Date.parse(sessionStartedAtRef.current)
+          : Number.NaN;
+
+        const segment: SpeechTranscriptSegment = {
+          text: acceptedText,
+          capturedAt: new Date(capturedAtMs).toISOString(),
+          sessionElapsedMs: Number.isFinite(sessionStartMs)
+            ? Math.max(0, capturedAtMs - sessionStartMs)
+            : null,
+        };
+
+        // PERUBAHAN: simpan sementara dan kirim metadata segmen.
+        setTranscriptSegments((previous) => [...previous, segment]);
+        onTranscriptSegmentRef.current?.(segment);
+
         onFinalTranscriptRef.current?.();
 
         if (acceptedText.length < finalText.trim().length) {
@@ -276,5 +332,7 @@ export function useSpeechToText({
     startRecording,
     stopRecording,
     resetMessages,
+    transcriptSegments,
+    clearTranscriptSegments,
   };
 }

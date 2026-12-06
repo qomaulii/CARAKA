@@ -19,7 +19,6 @@ import { detectSceneObjects } from "@/lib/creativityVision";
 import { useSpeechToText } from "@/lib/useSpeechToText";
 import type {
   CreativityFinishReason,
-  CreativityGrade,
   CreativityInputMode,
   CreativityObjectDetectionStatus,
   CreativityScene,
@@ -27,6 +26,14 @@ import type {
   CreativityStimulusObject,
   DetectedVisionObject,
 } from "@/lib/creativityTypes";
+import { saveActivityHistory } from "@/lib/activityStorage"; // PERUBAHAN: simpan sesi Creativity ke riwayat utama.
+import { useStudentProfile } from "@/components/StudentProfileProvider"; // PERUBAHAN: kelas dan penyimpanan mengikuti akun aktif.
+import SessionMediaPanel from "@/components/SessionMediaPanel";
+import { useSessionMedia } from "@/lib/useSessionMedia";
+import {
+  computeComplexityChange,
+  syncLearningSession,
+} from "@/lib/learningSessionsSync";
 
 const TOTAL_SECONDS = 5 * 60;
 
@@ -47,7 +54,8 @@ function appendUniqueMode(
 }
 
 export default function CreativityPlayer() {
-  const [grade, setGrade] = useState<CreativityGrade>(4);
+  // PERUBAHAN: kelas tidak lagi dipilih berulang kali di dalam aktivitas.
+  const { grade, userId } = useStudentProfile();
   const [scene, setScene] = useState<CreativityScene | null>(null);
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -60,6 +68,24 @@ export default function CreativityPlayer() {
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const [sessionRecord, setSessionRecord] = useState<CreativitySessionRecord | null>(null);
   const [saveWarning, setSaveWarning] = useState(false);
+  // PERUBAHAN: pengelolaan kamera dan dokumentasi Creativity.
+  const {
+    cameraEnabled,
+    videoDocumentationEnabled,
+    cameraActive,
+    isRecording,
+    isPreparingMedia,
+    recordingUrl,
+    recordingReady,
+    recordingFileName,
+    mediaError,
+    videoRef,
+    setCameraEnabled,
+    setVideoDocumentationEnabled,
+    startSessionMedia,
+    stopSessionMedia,
+    clearRecording,
+  } = useSessionMedia();
 
   // State Computer Vision untuk deteksi objek otomatis dengan fallback metadata manual.
   const [visionStatus, setVisionStatus] = useState<"idle" | "detecting" | "ready">("idle");
@@ -104,6 +130,7 @@ export default function CreativityPlayer() {
       if (!scene || !startedAt || finishedRef.current) return;
       finishedRef.current = true;
       stopListening();
+      stopSessionMedia();
 
       const completedAt = new Date();
       const elapsedFromStart = Math.floor(
@@ -121,7 +148,7 @@ export default function CreativityPlayer() {
         scene,
         effectiveObjects,
       );
-      const currentProfile = loadCreativityProfile(ageBand);
+      const currentProfile = loadCreativityProfile(ageBand, userId, grade);
       const updatedProfile = updateCreativityProfile(
         currentProfile,
         indicators,
@@ -155,10 +182,135 @@ export default function CreativityPlayer() {
         indicators,
       };
 
-      const sessionSaved = saveCreativitySession(session);
-      const profileSaved = saveCreativityProfile(updatedProfile);
+      const sessionSaved = saveCreativitySession(session, userId);
+      const profileSaved = saveCreativityProfile(updatedProfile, userId, grade);
+
+      // PERUBAHAN: ringkasan analisis Creativity dimasukkan ke riwayat utama.
+      // Data yang disimpan hanya berupa teks dan indikator, bukan gambar atau rekaman.
+      const mentionedObjectsText =
+        indicators.mentionedObjects.length > 0
+          ? indicators.mentionedObjects.join(", ")
+          : "Belum ada objek yang teridentifikasi dalam respons.";
+
+      const analysisSummary =
+        `Respons menyebut ${indicators.mentionedObjectCount} objek. ` +
+        `Ragam ide yang teridentifikasi: ${indicators.ideaVarietyCount}. ` +
+        `Alasan ${indicators.hasReason ? "teridentifikasi" : "belum teridentifikasi"}.`;
+
+      const historySaved = saveActivityHistory({
+        activity: "creativity",
+        completedAt: session.completedAt,
+        totalItems: 1,
+        grade,
+        category: scene.setting,
+        durationSeconds,
+        complexityUsed: scene.complexity,
+        analysisSummary,
+        analysisIndicators: [
+          {
+            label: "Objek referensi pada gambar",
+            value: effectiveObjects.map((object) => object.name).join(", "),
+          },
+          {
+            label: "Objek yang disebut siswa",
+            value: mentionedObjectsText,
+          },
+          {
+            label: "Jumlah objek yang disebut",
+            value: indicators.mentionedObjectCount,
+          },
+          {
+            label: "Ragam ide yang teridentifikasi",
+            value: indicators.ideaVarietyCount,
+          },
+          {
+            label: "Alasan",
+            value: indicators.hasReason ? "Teridentifikasi" : "Belum teridentifikasi",
+          },
+        ],
+        responses: [
+          {
+            label: `Ilustrasi: ${scene.title}`,
+            prompt: [
+              ...STARTER_QUESTIONS.slice(0, 2),
+              `Konteks gambar: ${scene.setting}.`,
+            ].join("\n"),
+            response: responseText.trim(),
+            explanation:
+              `Objek yang teridentifikasi dalam respons: ${mentionedObjectsText} ` +
+              `${indicators.hasReason ? "Respons juga memuat penanda alasan." : "Penanda alasan belum teridentifikasi."}`,
+          },
+        ],
+      }, userId);
+
       setSessionRecord(session);
-      setSaveWarning(!sessionSaved || !profileSaved);
+
+      // Sinkronkan ringkasan indikator non-pribadi ke Supabase (tanpa teks jawaban mentah atau media kamera/audio).
+      const complexityChange = computeComplexityChange(
+        currentProfile.complexity,
+        updatedProfile.complexity,
+      );
+      const creativityRuleId =
+        complexityChange === "increased"
+          ? "INCREASE_IMAGE_COMPLEXITY"
+          : complexityChange === "decreased"
+            ? "SIMPLIFY_AFTER_REPEATED_DIFFICULTY"
+            : "MAINTAIN_CURRENT_COMPLEXITY";
+
+      const creativityReason =
+        creativityRuleId === "INCREASE_IMAGE_COMPLEXITY"
+          ? `Siswa menyebut ${indicators.mentionedObjectCount} objek dan menyertakan alasan; kompleksitas dinaikkan ke ${updatedProfile.complexity}.`
+          : creativityRuleId === "SIMPLIFY_AFTER_REPEATED_DIFFICULTY"
+            ? `Indikator respons rendah pada dua sesi berturut-turut; kompleksitas disederhanakan ke ${updatedProfile.complexity}.`
+            : `Kompleksitas dipertahankan pada ${updatedProfile.complexity}.`;
+
+      void syncLearningSession(
+        {
+          clientSessionId: session.sessionId,
+          activityType: "creativity",
+          grade,
+          completedAt: session.completedAt,
+          durationSeconds,
+          category: scene.setting,
+          difficultyBefore: currentProfile.complexity,
+          difficultyAfter: updatedProfile.complexity,
+          difficultyChange: complexityChange,
+          totalItems: effectiveObjects.length,
+          correctCount: indicators.mentionedObjectCount,
+          accuracy: null,
+          indicators: {
+            sceneId: scene.id,
+            sceneTitle: scene.title,
+            ageBand,
+            sessionComplexity: scene.complexity,
+            objectDetectionStatus: detectionStatus,
+            referenceObjectCount: effectiveObjects.length,
+            mentionedObjectCount: indicators.mentionedObjectCount,
+            mentionedObjects: indicators.mentionedObjects,
+            relatedContextTermCount: indicators.relatedContextTerms?.length ?? 0,
+            hasReason: indicators.hasReason,
+            hasEmotionObservation: indicators.hasEmotionObservation ?? false,
+            hasFuturePrediction: indicators.hasFuturePrediction ?? false,
+            ideaVarietyCount: indicators.ideaVarietyCount,
+            wordCount: indicators.wordCount,
+            isShortResponse: indicators.isShortResponse,
+            assistanceCount: helpCount,
+            inputModes,
+            finishReason,
+          },
+          adaptiveRecommendation: {
+            ruleId: creativityRuleId,
+            previousComplexity: currentProfile.complexity,
+            nextComplexity: updatedProfile.complexity,
+            lowIndicatorStreak: updatedProfile.lowIndicatorStreak,
+            message: creativityReason,
+          },
+        },
+        userId,
+      );
+
+      // PERUBAHAN: peringatan memperhitungkan ketiga penyimpanan.
+      setSaveWarning(!sessionSaved || !profileSaved || !historySaved);
       setFinished(true);
     }, [
       activeSceneObjects,
@@ -174,6 +326,8 @@ export default function CreativityPlayer() {
       scene,
       startedAt,
       stopListening,
+      stopSessionMedia,
+      userId, // PERUBAHAN: callback menyimpan data pada namespace akun aktif.
     ],
   );
 
@@ -235,7 +389,7 @@ export default function CreativityPlayer() {
   }, [finished, scene, started]);
 
   function startSession() {
-    const profile = loadCreativityProfile(ageBand);
+    const profile = loadCreativityProfile(ageBand, userId, grade);
     const selectedScene = chooseCreativityScene(CREATIVITY_SCENES, profile);
 
     if (!selectedScene) return;
@@ -258,6 +412,11 @@ export default function CreativityPlayer() {
     setActiveSceneObjects(selectedScene.objects);
     setFinished(false);
     setStarted(true);
+  }
+
+  async function handleStartSession() {
+    await startSessionMedia();
+    startSession();
   }
 
   function handleTextChange(value: string) {
@@ -302,6 +461,8 @@ export default function CreativityPlayer() {
     setDetectionStatus("manual-metadata-placeholder");
     setDetectedVisionObjects([]);
     setActiveSceneObjects([]);
+    stopSessionMedia();
+    clearRecording();
     finishedRef.current = false;
   }
 
@@ -348,19 +509,12 @@ export default function CreativityPlayer() {
                   : "Amati satu situasi dan bagikan tafsiran atau kemungkinan yang terpikir olehmu."}
               </p>
 
-              <label htmlFor="creativity-grade" className="mt-5 block text-sm font-semibold text-[#0C3846]">
-                Kamu kelas berapa?
-              </label>
-              <select
-                id="creativity-grade"
-                value={grade}
-                onChange={(event: ChangeEvent<HTMLSelectElement>) => setGrade(Number(event.target.value) as CreativityGrade)}
-                className="mt-2 min-h-12 w-full rounded-xl border border-[#DCEBF0] bg-white px-4 text-base text-[#173B46] outline-none focus:border-[#2A7387] focus:ring-2 focus:ring-[#E4F4F8]"
-              >
-                {[3, 4, 5, 6].map((value) => (
-                  <option key={value} value={value}>Kelas {value}</option>
-                ))}
-              </select>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCEBF0] bg-white px-4 py-3">
+                <span className="text-sm font-semibold text-[#0C3846]">Profil belajar: Kelas {grade}</span>
+                <Link href="/profil?next=/aktivitas/creativity" className="text-xs font-semibold text-[#2A7387] hover:underline">
+                  Ubah profil
+                </Link>
+              </div>
 
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-[#DCEBF0] bg-white p-4">
@@ -375,12 +529,32 @@ export default function CreativityPlayer() {
                 </div>
               </div>
 
+              {/* PERUBAHAN: pilihan kamera dan dokumentasi Creativity. */}
+              <SessionMediaPanel
+                phase="setup"
+                cameraEnabled={cameraEnabled}
+                videoDocumentationEnabled={videoDocumentationEnabled}
+                cameraActive={cameraActive}
+                isRecording={isRecording}
+                isPreparingMedia={isPreparingMedia}
+                recordingUrl={recordingUrl}
+                recordingReady={recordingReady}
+                recordingFileName={recordingFileName}
+                mediaError={mediaError}
+                videoRef={videoRef}
+                onCameraEnabledChange={setCameraEnabled}
+                onVideoDocumentationChange={setVideoDocumentationEnabled}
+                onStopMedia={stopSessionMedia}
+                onClearRecording={clearRecording}
+              />
+
               <button
                 type="button"
-                onClick={startSession}
-                className="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#0C3846] px-6 py-3 text-base font-bold text-white transition hover:bg-[#2A7387] sm:w-auto"
+                onClick={handleStartSession} // PERUBAHAN: meminta izin media sebelum sesi.
+                disabled={isPreparingMedia} // PERUBAHAN: mencegah klik ganda.
+                className="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#0C3846] px-6 py-3 text-base font-bold text-white transition hover:bg-[#2A7387] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
               >
-                Mulai aktivitas
+                {isPreparingMedia ? "Menyiapkan perangkat..." : "Mulai aktivitas"}
                 <i className="bi bi-arrow-right" aria-hidden="true" />
               </button>
             </div>
@@ -419,6 +593,25 @@ export default function CreativityPlayer() {
                     ? `Gambar siap diamati (${detectedVisionObjects.length} deteksi visual otomatis + referensi adegan).`
                     : "Gambar siap diamati (menggunakan referensi adegan bawaan)."}
               </p>
+
+              {/* PERUBAHAN: pratinjau kamera selama aktivitas Creativity. */}
+              <SessionMediaPanel
+                phase="active"
+                cameraEnabled={cameraEnabled}
+                videoDocumentationEnabled={videoDocumentationEnabled}
+                cameraActive={cameraActive}
+                isRecording={isRecording}
+                isPreparingMedia={isPreparingMedia}
+                recordingUrl={recordingUrl}
+                recordingReady={recordingReady}
+                recordingFileName={recordingFileName}
+                mediaError={mediaError}
+                videoRef={videoRef}
+                onCameraEnabledChange={setCameraEnabled}
+                onVideoDocumentationChange={setVideoDocumentationEnabled}
+                onStopMedia={stopSessionMedia}
+                onClearRecording={clearRecording}
+              />
 
               {/* Timer hanya berupa progress bar, tanpa alarm atau indikator merah. */}
               <div className="mt-5 rounded-xl bg-[#F7FBFC] p-4">
@@ -576,6 +769,25 @@ export default function CreativityPlayer() {
                 </p>
               )}
               <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+                {/* PERUBAHAN: pemutar dan unduhan dokumentasi setelah sesi Creativity. */}
+                <SessionMediaPanel
+                  phase="finished"
+                  cameraEnabled={cameraEnabled}
+                  videoDocumentationEnabled={videoDocumentationEnabled}
+                  cameraActive={cameraActive}
+                  isRecording={isRecording}
+                  isPreparingMedia={isPreparingMedia}
+                  recordingUrl={recordingUrl}
+                  recordingReady={recordingReady}
+                  recordingFileName={recordingFileName}
+                  mediaError={mediaError}
+                  videoRef={videoRef}
+                  onCameraEnabledChange={setCameraEnabled}
+                  onVideoDocumentationChange={setVideoDocumentationEnabled}
+                  onStopMedia={stopSessionMedia}
+                  onClearRecording={clearRecording}
+                />
+
                 <button
                   type="button"
                   onClick={resetSession}

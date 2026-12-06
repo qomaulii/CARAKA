@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent } from "react";
+import type { ChangeEvent, RefCallback } from "react";
 import SiteHeader from "@/components/SiteHeader";
 import {
   SELF_EXPRESSION_SCENARIOS,
@@ -29,6 +29,19 @@ import type {
   SelfExpressionVisualCategory,
 } from "@/lib/selfExpressionTypes";
 import { useSpeechToText } from "@/lib/useSpeechToText";
+// PERUBAHAN: komponen pengaturan kamera dan dokumentasi.
+import SessionMediaPanel from "@/components/SessionMediaPanel";
+
+// PERUBAHAN: hook pengelola kamera dan MediaRecorder.
+import { useSessionMedia } from "@/lib/useSessionMedia";
+import { useStudentProfile } from "@/components/StudentProfileProvider"; // PERUBAHAN: kelas dan data adaptasi mengikuti akun aktif.
+
+import FacialExpressionPanel from "@/components/FacialExpressionPanel";
+import { useFacialExpressionRecognition } from "@/lib/useFacialExpressionRecognition";
+import {
+  computeComplexityChange,
+  syncLearningSession,
+} from "@/lib/learningSessionsSync";
 
 const TOTAL_SECONDS = 5 * 60;
 
@@ -112,7 +125,9 @@ function appendUniqueMode(
 }
 
 export default function SelfExpressionPlayer() {
-  const [grade, setGrade] = useState<SelfExpressionGrade | null>(null);
+  // PERUBAHAN: kelas berasal dari profil, bukan pilihan opsional di setiap sesi.
+  const { grade: profileGrade, userId } = useStudentProfile();
+  const grade = profileGrade as SelfExpressionGrade;
   const [responseError, setResponseError] = useState("");
   const [emptyTimeout, setEmptyTimeout] = useState(false);
   const [scenario, setScenario] = useState<SelfExpressionScenario | null>(null);
@@ -129,11 +144,56 @@ export default function SelfExpressionPlayer() {
   const [sessionRecord, setSessionRecord] =
     useState<SelfExpressionSessionRecord | null>(null);
   const [saveWarning, setSaveWarning] = useState(false);
+  // PERUBAHAN: persetujuan analisis visual harus diaktifkan secara terpisah.
+  const [facialAnalysisEnabled, setFacialAnalysisEnabled] = useState(false);
+
+  // PERUBAHAN: menyimpan referensi elemen video untuk proses FER.
+  const [facialVideoElement, setFacialVideoElement] =
+    useState<HTMLVideoElement | null>(null);
+
+  // PERUBAHAN: state dan fungsi pengelolaan media untuk Self-Expression.
+  const {
+    cameraEnabled,
+    videoDocumentationEnabled,
+    cameraActive,
+    isRecording,
+    isPreparingMedia,
+    recordingUrl,
+    recordingReady,
+    recordingFileName,
+    mediaError,
+    videoRef,
+    setCameraEnabled,
+    setVideoDocumentationEnabled,
+    startSessionMedia,
+    stopSessionMedia,
+    clearRecording,
+  } = useSessionMedia();
+
+  // PERUBAHAN: satu elemen video digunakan bersama oleh kamera dan FER.
+  const combinedVideoRef = useCallback<RefCallback<HTMLVideoElement>>(
+    (element) => {
+      videoRef(element);
+      setFacialVideoElement(element);
+    },
+    [videoRef],
+  );
+
+  // PERUBAHAN: mematikan persetujuan FER ketika kamera dinonaktifkan.
+  const handleCameraEnabledChange = useCallback(
+    (enabled: boolean) => {
+      setCameraEnabled(enabled);
+
+      if (!enabled) {
+        setFacialAnalysisEnabled(false);
+      }
+    },
+    [setCameraEnabled],
+  );
 
   const finishedRef = useRef(false);
-  const ageBand: SelfExpressionAgeBand =
-    grade === null ? "umum" : getSelfExpressionAgeBand(grade);
-  const isLowerGrade = grade === null || grade <= 4;
+  const ageBand: SelfExpressionAgeBand = getSelfExpressionAgeBand(grade);
+  const isLowerGrade = grade <= 4;
   const responseWordCount = responseText
     .trim()
     .split(/\s+/)
@@ -165,10 +225,17 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
     startRecording,
     stopRecording,
     resetMessages: resetSpeechMessages,
+
+    // PERUBAHAN: metadata transkrip dengan waktu relatif terhadap sesi.
+    transcriptSegments,
   } = useSpeechToText({
     value: responseText,
     onChange: setResponseText,
     maxLength: 3000,
+
+    // PERUBAHAN: sinkronisasi waktu STT dengan waktu mulai Self-Expression.
+    sessionStartedAt: startedAt,
+
     onFinalTranscript: () => {
       setInputModes((previous) =>
         appendUniqueMode(previous, "speech-to-text"),
@@ -177,6 +244,26 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
     onFallbackToText: () => {
       setInputMode("writing");
     },
+  });
+
+  // PERUBAHAN: FER hanya aktif jika pengguna menyetujui analisis,
+  // kamera aktif, aktivitas berjalan, dan elemen video tersedia.
+  const {
+    isLoading: isFacialAnalysisLoading,
+    faceDetected: facialFaceDetected,
+    latestPrediction: latestFacialPrediction,
+    observations: facialObservations,
+    error: facialAnalysisError,
+    clearObservations: clearFacialObservations,
+  } = useFacialExpressionRecognition({
+    enabled:
+      facialAnalysisEnabled &&
+      cameraActive &&
+      started &&
+      !finished,
+    video: facialVideoElement,
+    sessionStartedAt: startedAt,
+    intervalMs: 1000,
   });
 
   const finishSession = useCallback(
@@ -193,6 +280,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
         if (finishReason === "timer") {
           finishedRef.current = true;
           stopRecording();
+          stopSessionMedia();
           setEmptyTimeout(true);
           setStarted(false);
           setFinished(true);
@@ -203,6 +291,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
 
       finishedRef.current = true;
       stopRecording();
+      stopSessionMedia();
 
       const completedAt = new Date();
       const elapsedFromStart = Math.floor(
@@ -223,7 +312,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
         indicators,
       );
 
-      const currentProfile = loadSelfExpressionProfile(ageBand, grade); // PERUBAHAN: profil adaptasi spesifik kelas.
+      const currentProfile = loadSelfExpressionProfile(ageBand, grade, userId); // PERUBAHAN: profil adaptasi spesifik kelas.
 
       // PERUBAHAN: hanya respons konstruktif yang boleh memenuhi
       // seluruh tiga dimensi untuk menaikkan kompleksitas.
@@ -260,15 +349,51 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
         evaluation, // PERUBAHAN: hasil evaluasi ikut disimpan.
       };
 
-      const sessionSaved = saveSelfExpressionSession(session);
-      const profileSaved = saveSelfExpressionProfile(updatedProfile);
+      const sessionSaved = saveSelfExpressionSession(session, userId);
+      const profileSaved = saveSelfExpressionProfile(updatedProfile, userId);
 
-      // PERUBAHAN: sertakan hasil evaluasi dalam penjelasan riwayat.
+      // PERUBAHAN: riwayat utama menyimpan durasi, kelas, kompleksitas, dan evaluasi.
       const historySaved = saveActivityHistory({
         activity: "self-expression",
         completedAt: session.completedAt,
         totalItems: 1,
-        ...(grade !== null ? { grade } : {}),
+        grade,
+        durationSeconds,
+        category: scenario.visualCategory ?? "Situasi sehari-hari",
+        complexityUsed: scenario.complexity,
+        evaluationStatus: evaluation.status,
+
+        // Ringkasan indikator tidak menggantikan pesan umpan balik evaluasi.
+        analysisSummary:
+          `${indicators.completedDimensionsCount} dari 3 dimensi respons teridentifikasi. ` +
+          `${indicators.scenarioRelevanceCount} istilah terkait situasi ditemukan.`,
+
+        analysisIndicators: [
+          {
+            label: "Perasaan atau pendapat",
+            value:
+              indicators.hasFeelingExpression || indicators.hasOpinionExpression
+                ? "Teridentifikasi"
+                : "Belum teridentifikasi",
+          },
+          {
+            label: "Pilihan tindakan",
+            value: indicators.hasActionChoice
+              ? "Teridentifikasi"
+              : "Belum teridentifikasi",
+          },
+          {
+            label: "Alasan",
+            value: indicators.hasReason
+              ? "Teridentifikasi"
+              : "Belum teridentifikasi",
+          },
+          {
+            label: "Keterkaitan dengan situasi",
+            value: indicators.scenarioRelevanceCount,
+          },
+        ],
+
         responses: [
           {
             label: `Skenario: ${scenario.title}`,
@@ -277,9 +402,74 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
             explanation: evaluation.message,
           },
         ],
-      });
+      }, userId);
 
       setSessionRecord(session);
+
+      // Sinkronkan ringkasan indikator ke Supabase tanpa teks jawaban mentah, rekaman kamera/audio, maupun prediksi FER.
+      const complexityChange = computeComplexityChange(
+        currentProfile.complexity,
+        updatedProfile.complexity,
+      );
+      const selfExpressionRuleId =
+        complexityChange === "increased"
+          ? "INCREASE_SCENARIO_COMPLEXITY"
+          : complexityChange === "decreased"
+            ? "SIMPLIFY_AFTER_REPEATED_INCOMPLETE"
+            : "MAINTAIN_SCENARIO_COMPLEXITY";
+
+      const selfExpressionReason =
+        selfExpressionRuleId === "INCREASE_SCENARIO_COMPLEXITY"
+          ? `Respons konstruktif mencakup ${indicators.completedDimensionsCount}/3 dimensi dan relevan dengan situasi; kompleksitas dinaikkan ke ${updatedProfile.complexity}.`
+          : selfExpressionRuleId === "SIMPLIFY_AFTER_REPEATED_INCOMPLETE"
+            ? `Respons belum lengkap pada dua sesi berturut-turut; kompleksitas diturunkan ke ${updatedProfile.complexity}.`
+            : `Kompleksitas skenario dipertahankan pada ${updatedProfile.complexity} (status: ${evaluation.status}).`;
+
+      void syncLearningSession(
+        {
+          clientSessionId: session.sessionId,
+          activityType: "self-expression",
+          grade,
+          completedAt: session.completedAt,
+          durationSeconds,
+          category: scenario.visualCategory ?? "Situasi sehari-hari",
+          difficultyBefore: currentProfile.complexity,
+          difficultyAfter: updatedProfile.complexity,
+          difficultyChange: complexityChange,
+          totalItems: 3,
+          correctCount: indicators.completedDimensionsCount,
+          accuracy: null,
+          indicators: {
+            scenarioId: scenario.id,
+            scenarioTitle: scenario.title,
+            visualCategory: scenario.visualCategory ?? null,
+            ageBand,
+            sessionComplexity: scenario.complexity,
+            hasFeelingExpression: indicators.hasFeelingExpression,
+            hasOpinionExpression: indicators.hasOpinionExpression,
+            hasActionChoice: indicators.hasActionChoice,
+            hasReason: indicators.hasReason,
+            completedDimensionsCount: indicators.completedDimensionsCount,
+            scenarioRelevanceCount: indicators.scenarioRelevanceCount,
+            wordCount: indicators.wordCount,
+            isIncompleteResponse: indicators.isIncompleteResponse,
+            evaluationStatus: evaluation.status,
+            matchedActionTermsCount: evaluation.matchedActionTerms.length,
+            assistanceCount: helpCount,
+            inputModes,
+            finishReason,
+          },
+          adaptiveRecommendation: {
+            ruleId: selfExpressionRuleId,
+            previousComplexity: currentProfile.complexity,
+            nextComplexity: updatedProfile.complexity,
+            lowIndicatorStreak: updatedProfile.lowIndicatorStreak,
+            message: selfExpressionReason,
+          },
+        },
+        userId,
+      );
+
       setSaveWarning(!sessionSaved || !profileSaved || !historySaved);
       setResponseError("");
       setEmptyTimeout(false);
@@ -296,6 +486,8 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
       scenario,
       startedAt,
       stopRecording,
+      stopSessionMedia,
+      userId, // PERUBAHAN: callback menyimpan data pada namespace akun aktif.
     ],
   );
 
@@ -347,7 +539,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
   }, [elapsedSeconds, finished, helpShown, responseText, scenario, started]);
 
   function startSession() {
-    const profile = loadSelfExpressionProfile(ageBand, grade); // PERUBAHAN: gunakan profil kelas yang dipilih.
+    const profile = loadSelfExpressionProfile(ageBand, grade, userId); // PERUBAHAN: gunakan profil kelas yang dipilih.
     const selectedScenario = chooseSelfExpressionScenario(
       SELF_EXPRESSION_SCENARIOS,
       profile,
@@ -364,6 +556,8 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
     setInputMode("writing");
     setInputModes([]);
     resetSpeechMessages();
+    clearFacialObservations();
+    clearFacialObservations();
     setHelpShown(false);
     setHelpCount(0);
     setSessionRecord(null);
@@ -372,6 +566,13 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
     setEmptyTimeout(false);
     setFinished(false);
     setStarted(true);
+  }
+
+  // PERUBAHAN: meminta izin media sebelum aktivitas dimulai.
+  // Jika izin ditolak, aktivitas tetap dilanjutkan tanpa kamera.
+  async function handleStartSession() {
+    await startSessionMedia();
+    startSession();
   }
 
   function handleTextChange(value: string) {
@@ -419,6 +620,8 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
     setInputMode("writing");
     setInputModes([]);
     resetSpeechMessages();
+    setFacialAnalysisEnabled(false);
+    setFacialVideoElement(null);
     setElapsedSeconds(0);
     setHelpShown(false);
     setHelpCount(0);
@@ -427,6 +630,8 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
     setSaveWarning(false);
     setResponseError("");
     setEmptyTimeout(false);
+    stopSessionMedia();
+    clearRecording(); 
     finishedRef.current = false;
   }
 
@@ -483,40 +688,12 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                 Tidak ada jawaban benar atau salah untuk pendapatmu.
               </p>
 
-              <label
-                htmlFor="se-grade"
-                className="mt-5 block text-sm font-semibold text-[#0C3846]"
-              >
-                Pilih tingkat kelas (opsional)
-              </label>
-
-              <select
-                id="se-grade"
-                value={grade ?? ""}
-                onChange={(event: ChangeEvent<HTMLSelectElement>) => {
-                  // PERUBAHAN: pilihan kosong mengaktifkan mode umum.
-                  const selected = event.target.value;
-
-                  setGrade(
-                    selected
-                      ? (Number(selected) as SelfExpressionGrade)
-                      : null,
-                  );
-                }}
-                className="mt-2 min-h-12 w-full rounded-xl border border-[#DCEBF0] bg-white px-4 text-base text-[#173B46] outline-none focus:border-[#2A7387] focus:ring-2 focus:ring-[#E4F4F8]"
-              >
-                <option value="">Mode umum (tanpa memilih kelas)</option>
-                {[3, 4, 5, 6].map((value) => (
-                  <option key={value} value={value}>
-                    Kelas {value}
-                  </option>
-                ))}
-              </select>
-
-              <p className="mt-2 text-xs leading-5 text-[#65828B]">
-                Kamu dapat memilih kelas untuk mendapatkan skenario sesuai tingkat kelas,
-                atau langsung menggunakan mode umum.
-              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCEBF0] bg-white px-4 py-3">
+                <span className="text-sm font-semibold text-[#0C3846]">Profil belajar: Kelas {grade}</span>
+                <Link href="/profil?next=/aktivitas/self-expression" className="text-xs font-semibold text-[#2A7387] hover:underline">
+                  Ubah profil
+                </Link>
+              </div>
 
 
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -546,12 +723,69 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                 </div>
               </div>
 
+              {/* PERUBAHAN: pilihan kamera dan dokumentasi sebelum sesi. */}
+              <SessionMediaPanel
+                phase="setup"
+                cameraEnabled={cameraEnabled}
+                videoDocumentationEnabled={videoDocumentationEnabled}
+                cameraActive={cameraActive}
+                isRecording={isRecording}
+                isPreparingMedia={isPreparingMedia}
+                recordingUrl={recordingUrl}
+                recordingReady={recordingReady}
+                recordingFileName={recordingFileName}
+                mediaError={mediaError}
+                videoRef={combinedVideoRef}
+                onCameraEnabledChange={handleCameraEnabledChange}
+                onVideoDocumentationChange={setVideoDocumentationEnabled}
+                onStopMedia={stopSessionMedia}
+                onClearRecording={clearRecording}
+              />
+
+              {/* PERUBAHAN: persetujuan analisis ekspresi terpisah dari izin kamera. */}
+              <div className="mt-4 rounded-xl border border-[#DCEBF0] bg-white p-4">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={facialAnalysisEnabled}
+                    disabled={!cameraEnabled}
+                    onChange={(event) =>
+                      setFacialAnalysisEnabled(event.target.checked)
+                    }
+                    className="mt-1 h-4 w-4 accent-[#2A7387] disabled:cursor-not-allowed"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-[#173B46]">
+                      Aktifkan analisis ekspresi visual
+                    </span>
+                    <span className="mt-1 block text-xs leading-5 text-[#65828B]">
+                      CARAKA menganalisis pola ekspresi melalui kamera selama aktivitas.
+                      Fitur ini opsional dan tidak menentukan nilai maupun tingkat
+                      kesulitan pembelajaran.
+                    </span>
+                  </span>
+                </label>
+
+                {!cameraEnabled && (
+                  <p className="mt-2 text-xs text-[#8199A1]">
+                    Aktifkan kamera terlebih dahulu untuk menggunakan analisis visual.
+                  </p>
+                )}
+
+                <p className="mt-2 text-xs leading-5 text-[#8199A1]">
+                  Frame diproses sementara di perangkat dan tidak disimpan sebagai foto
+                  atau video tambahan. Persetujuan orang tua atau wali tetap diperlukan
+                  sebelum penggunaan oleh siswa.
+                </p>
+              </div>
+
               <button
                 type="button"
-                onClick={startSession}
-                className="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#0C3846] px-6 py-3 text-base font-bold text-white transition hover:bg-[#2A7387] sm:w-auto"
+                onClick={handleStartSession} // PERUBAHAN: akses media diminta setelah tindakan pengguna.
+                disabled={isPreparingMedia} // PERUBAHAN: mencegah pemanggilan ganda.
+                className="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#0C3846] px-6 py-3 text-base font-bold text-white transition hover:bg-[#2A7387] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
               >
-                Mulai aktivitas
+                {isPreparingMedia ? "Menyiapkan perangkat..." : "Mulai aktivitas"}
                 <i className="bi bi-arrow-right" aria-hidden="true" />
               </button>
             </div>
@@ -598,6 +832,37 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                   </div>
                 </div>
               </div>
+
+              {/* PERUBAHAN: pratinjau kamera dan status perekaman selama sesi. */}
+              <SessionMediaPanel
+                phase="active"
+                cameraEnabled={cameraEnabled}
+                videoDocumentationEnabled={videoDocumentationEnabled}
+                cameraActive={cameraActive}
+                isRecording={isRecording}
+                isPreparingMedia={isPreparingMedia}
+                recordingUrl={recordingUrl}
+                recordingReady={recordingReady}
+                recordingFileName={recordingFileName}
+                mediaError={mediaError}
+                videoRef={combinedVideoRef}
+                onCameraEnabledChange={handleCameraEnabledChange}
+                onVideoDocumentationChange={setVideoDocumentationEnabled}
+                onStopMedia={stopSessionMedia}
+                onClearRecording={clearRecording}
+              />
+
+              {/* PERUBAHAN: hasil prediksi FER selama sesi aktif. */}
+              <FacialExpressionPanel
+                enabled={facialAnalysisEnabled}
+                cameraActive={cameraActive}
+                isLoading={isFacialAnalysisLoading}
+                faceDetected={facialFaceDetected}
+                latestPrediction={latestFacialPrediction}
+                observationsCount={facialObservations.length}
+                speechSegmentCount={transcriptSegments.length}
+                error={facialAnalysisError}
+              />
 
               {/* Timer progress santai */}
               <div className="mt-5 rounded-xl bg-[#F7FBFC] p-4">
@@ -874,6 +1139,38 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
               Kamu dapat mencoba skenario baru ketika siap.
             </p>
 
+            {/* PERUBAHAN: pemutar dan unduhan dokumentasi setelah sesi. */}
+            <SessionMediaPanel
+              phase="finished"
+              cameraEnabled={cameraEnabled}
+              videoDocumentationEnabled={videoDocumentationEnabled}
+              cameraActive={cameraActive}
+              isRecording={isRecording}
+              isPreparingMedia={isPreparingMedia}
+              recordingUrl={recordingUrl}
+              recordingReady={recordingReady}
+              recordingFileName={recordingFileName}
+              mediaError={mediaError}
+              videoRef={combinedVideoRef}
+              onCameraEnabledChange={handleCameraEnabledChange}
+              onVideoDocumentationChange={setVideoDocumentationEnabled}
+              onStopMedia={stopSessionMedia}
+              onClearRecording={clearRecording}
+            />
+
+            {/* PERUBAHAN: ringkasan observasi visual setelah sesi selesai. */}
+            <FacialExpressionPanel
+              enabled={facialAnalysisEnabled}
+              cameraActive={cameraActive}
+              isLoading={isFacialAnalysisLoading}
+              faceDetected={facialFaceDetected}
+              latestPrediction={latestFacialPrediction}
+              observationsCount={facialObservations.length}
+              speechSegmentCount={transcriptSegments.length}
+              error={facialAnalysisError}
+              completed
+            />
+
             <button
               type="button"
               onClick={resetSession}
@@ -970,6 +1267,25 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
               )}
 
               <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+                {/* PERUBAHAN: pemutar dan unduhan dokumentasi setelah sesi. */}
+                <SessionMediaPanel
+                  phase="finished"
+                  cameraEnabled={cameraEnabled}
+                  videoDocumentationEnabled={videoDocumentationEnabled}
+                  cameraActive={cameraActive}
+                  isRecording={isRecording}
+                  isPreparingMedia={isPreparingMedia}
+                  recordingUrl={recordingUrl}
+                  recordingReady={recordingReady}
+                  recordingFileName={recordingFileName}
+                  mediaError={mediaError}
+                  videoRef={combinedVideoRef}
+                  onCameraEnabledChange={handleCameraEnabledChange}
+                  onVideoDocumentationChange={setVideoDocumentationEnabled}
+                  onStopMedia={stopSessionMedia}
+                  onClearRecording={clearRecording}
+                />
+
                 <button
                   type="button"
                   onClick={resetSession}
