@@ -137,7 +137,7 @@ export default function AdminStatisticsClient({
         <>
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Tren 14 hari */}
-            <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+            <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
               <h2 className="text-lg font-bold text-[#0C3846]">
                 Tren Sesi 14 Hari Terakhir
               </h2>
@@ -150,7 +150,7 @@ export default function AdminStatisticsClient({
             </section>
 
             {/* Perbandingan Aktivitas */}
-            <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+            <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
               <h2 className="text-lg font-bold text-[#0C3846]">
                 Perbandingan Aktivitas
               </h2>
@@ -188,7 +188,7 @@ export default function AdminStatisticsClient({
           </div>
 
           {/* Matriks Kelas x Aktivitas */}
-          <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+          <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
             <h2 className="text-lg font-bold text-[#0C3846]">
               Sebaran Sesi per Kelas
             </h2>
@@ -223,7 +223,7 @@ export default function AdminStatisticsClient({
           </section>
 
           {/* E. Statistik Adaptasi */}
-          <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+          <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
             <h2 className="text-lg font-bold text-[#0C3846]">
               Statistik Adaptasi &amp; Rekomendasi Pembelajaran
             </h2>

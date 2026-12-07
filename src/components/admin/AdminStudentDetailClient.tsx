@@ -46,7 +46,7 @@ export default function AdminStudentDetailClient({
       {error && <AdminErrorBanner message={error} />}
 
       {/* Profil Siswa */}
-      <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+      <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             {student.grade !== null ? (
@@ -98,7 +98,7 @@ export default function AdminStudentDetailClient({
 
       {/* Ringkasan per Aktivitas */}
       <section className="grid gap-4 md:grid-cols-3">
-        <article className="rounded-3xl border border-[#DCEBF0] bg-white p-5">
+        <article className="rounded-xl border border-[#D5E4E9] bg-white p-5">
           <p className="text-xs font-bold text-[#2A7387] uppercase">Knowledge</p>
           <p className="mt-2 text-2xl font-extrabold text-[#0C3846]">
             {knowledge.sessionCount} sesi
@@ -121,7 +121,7 @@ export default function AdminStudentDetailClient({
           </dl>
         </article>
 
-        <article className="rounded-3xl border border-[#DCEBF0] bg-white p-5">
+        <article className="rounded-xl border border-[#D5E4E9] bg-white p-5">
           <p className="text-xs font-bold text-[#94651B] uppercase">Creativity</p>
           <p className="mt-2 text-2xl font-extrabold text-[#0C3846]">
             {creativity.sessionCount} sesi
@@ -146,7 +146,7 @@ export default function AdminStudentDetailClient({
           </dl>
         </article>
 
-        <article className="rounded-3xl border border-[#DCEBF0] bg-white p-5">
+        <article className="rounded-xl border border-[#D5E4E9] bg-white p-5">
           <p className="text-xs font-bold text-[#2A7387] uppercase">
             Self-Expression
           </p>
@@ -175,7 +175,7 @@ export default function AdminStudentDetailClient({
       </section>
 
       {/* Riwayat Sesi Siswa (Indikator Non-Pribadi) */}
-      <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+      <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
         <h2 className="text-lg font-bold text-[#0C3846]">
           Riwayat Sesi Pembelajaran ({sessions.length})
         </h2>

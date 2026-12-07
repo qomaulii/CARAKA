@@ -550,51 +550,55 @@ const resultPraise = !strongestCategory
   // ==========================================================
 
   return (
-    <main className="min-h-screen bg-[#F7FBFC]">
+    <main className="min-h-screen bg-[#F7FAFB]">
       <SiteHeader />
 
-      <section className="mx-auto max-w-4xl px-5 py-8 sm:px-8 sm:py-12">
-        <Link
-          href="/aktivitas"
-          className="inline-flex items-center gap-2 text-sm font-medium text-[#65828B] transition hover:text-[#0C3846]"
-        >
-          <i className="bi bi-arrow-left" aria-hidden="true" />
-          Kembali ke aktivitas
-        </Link>
+      <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Link
+            href="/aktivitas"
+            className="inline-flex items-center gap-2 text-sm font-medium text-[#4E6B75] transition hover:text-[#0C3846]"
+          >
+            <i className="bi bi-arrow-left" aria-hidden="true" />
+            Kembali ke aktivitas
+          </Link>
 
-        <div className="mt-7 rounded-3xl border border-[#DCEBF0] bg-white p-6 sm:p-9">
-
-          {/* HEADER AKTIVITAS */}
-          <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E4F4F8]">
-              <i
-                className="bi bi-lightbulb text-2xl text-[#2A7387]"
-                aria-hidden="true"
-              />
-            </div>
-
-            <div>
-              <p className="text-xs font-bold tracking-wide text-[#2A7387]">
-                AKTIVITAS 01
-              </p>
-
-              <h1 className="mt-1 text-2xl font-bold text-[#0C3846] sm:text-3xl">
-                Knowledge
-              </h1>
-            </div>
-          </div>
-
-          <p className="mt-5 text-sm leading-7 text-[#65828B] sm:text-base">
-            Uji pengetahuanmu melalui pertanyaan dari berbagai bidang
-            pembelajaran. Hasil seluruh sesi akan membantu menyesuaikan tingkat
-            kesulitan latihan berikutnya.
-          </p>
-          {/* PERUBAHAN: kelas ditampilkan sebagai informasi profil yang mengendalikan bank soal. */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCEBF0] bg-white px-4 py-3">
-            <span className="text-sm font-semibold text-[#0C3846]">Materi untuk Kelas {grade}</span>
+          <div className="flex items-center gap-3 rounded-lg border border-[#D5E4E9] bg-white px-4 py-2">
+            <span className="text-xs font-semibold text-[#0C3846]">Materi untuk Kelas {grade}</span>
             <Link href="/profil?next=/aktivitas/knowledge" className="text-xs font-semibold text-[#2A7387] hover:underline">
               Ubah profil
             </Link>
+          </div>
+        </div>
+
+        <div className="mt-6 rounded-xl border border-[#D5E4E9] bg-white p-6 sm:p-9">
+
+          {/* HEADER AKTIVITAS */}
+          <div className="flex flex-col gap-4 border-b border-[#EBF4F7] pb-6 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#EBF4F7]">
+                <i
+                  className="bi bi-lightbulb text-2xl text-[#2A7387]"
+                  aria-hidden="true"
+                />
+              </div>
+
+              <div>
+                <p className="text-xs font-bold tracking-wider text-[#2A7387] uppercase">
+                  Aktivitas 01
+                </p>
+
+                <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-[#0C3846] sm:text-3xl">
+                  Knowledge
+                </h1>
+              </div>
+            </div>
+
+            <p className="max-w-xl text-sm leading-6 text-[#4E6B75]">
+              Uji pengetahuanmu melalui pertanyaan dari berbagai bidang
+              pembelajaran. Hasil seluruh sesi akan membantu menyesuaikan tingkat
+              kesulitan latihan berikutnya.
+            </p>
           </div>
 
           {/* ==================================================
@@ -602,128 +606,137 @@ const resultPraise = !strongestCategory
           ================================================== */}
 
           {phase === "setup" && (
-            <div className="mt-8 rounded-2xl bg-[#F7FBFC] p-5 sm:p-6">
+            <div className="mt-8 grid gap-6 lg:grid-cols-12">
+              <div className="rounded-xl border border-[#D5E4E9] bg-[#F7FAFB] p-5 sm:p-6 lg:col-span-7">
+                <h2 className="text-lg font-bold text-[#0C3846]">
+                  Siapkan aktivitasmu
+                </h2>
 
-              <h2 className="font-bold text-[#0C3846]">
-                Siapkan aktivitasmu
-              </h2>
+                {/* PERBAIKAN: Siswa cukup memilih topik yang ingin dipelajari. */}
+                <div className="mt-5">
+                  <label
+                    htmlFor="category"
+                    className="mb-2 block text-sm font-semibold text-[#0C3846]"
+                  >
+                    Mau belajar apa hari ini?
+                  </label>
 
-              {/* PERBAIKAN: Siswa cukup memilih topik yang ingin dipelajari. */}
-              <div className="mt-5">
-                <label
-                  htmlFor="category"
-                  className="mb-2 block text-sm font-semibold text-[#0C3846]"
-                >
-                  Mau belajar apa hari ini?
-                </label>
+                  <select
+                    id="category"
+                    value={category}
+                    onChange={(event) => {
+                      setCategory(event.target.value as CategoryFilter);
+                      setSetupError("");
+                    }}
+                    className="w-full rounded-lg border border-[#D5E4E9] bg-white px-4 py-3 text-sm text-[#0C3846] outline-none transition focus:border-[#2A7387] focus:ring-2 focus:ring-[#EBF4F7]"
+                  >
+                    <option value="ALL">Semua kategori</option>
+                    {CATEGORY_OPTIONS.map((item) => (
+                      <option key={item.key} value={item.key}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
 
-                <select
-                  id="category"
-                  value={category}
-                  onChange={(event) => {
-                    setCategory(event.target.value as CategoryFilter);
-                    setSetupError("");
-                  }}
-                  className="w-full rounded-xl border border-[#DCEBF0] bg-white px-4 py-3 text-sm text-[#0C3846] outline-none transition focus:border-[#2A7387] focus:ring-2 focus:ring-[#E4F4F8]"
-                >
-                  <option value="ALL">Semua kategori</option>
-                  {CATEGORY_OPTIONS.map((item) => (
-                    <option key={item.key} value={item.key}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-
-                <p className="mt-2 text-xs leading-5 text-[#65828B]">
-                  Pilih topik yang paling ingin kamu pelajari. Tingkat soal
-                  disusun dari beberapa tingkat kesulitan.
-                </p>
-              </div>
-
-              {/* PETUNJUK */}
-              <div className="mt-5 rounded-xl border border-[#DCEBF0] bg-white p-4">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#0C3846]">
-                  <i
-                    className="bi bi-info-circle text-[#2A7387]"
-                    aria-hidden="true"
-                  />
-                  Petunjuk aktivitas
+                  <p className="mt-2 text-xs leading-5 text-[#4E6B75]">
+                    Pilih topik yang paling ingin kamu pelajari. Tingkat soal
+                    disusun dari beberapa tingkat kesulitan.
+                  </p>
                 </div>
 
-                <ul className="mt-3 space-y-2 text-sm leading-6 text-[#65828B]">
-                  <li>
-                    • Setiap sesi berisi maksimal 10 pertanyaan.
-                  </li>
-                  <li>
-                    • Pilih satu jawaban yang paling tepat.
-                  </li>
-                  <li>
-                    • Pelajari pembahasan setelah memeriksa jawaban.
-                  </li>
-                  <li>
-                    • Tingkat kesulitan sesi berikutnya menyesuaikan hasil latihanmu.
-                  </li>
-                </ul>
-              </div>
-
-              {/* PERBAIKAN: INFORMASI KETERSEDIAAN SOAL */}
-              <div className="mt-4 rounded-xl border border-[#DCEBF0] bg-[#E4F4F8] p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-bold text-[#0C3846]">
-                      {availableQuestions} soal tersedia
-                    </p>
-
-                    <p className="mt-1 text-xs leading-5 text-[#65828B]">
-                      {category === "ALL"
-                        ? "Semua kategori"
-                        : CATEGORY_OPTIONS.find(
-                            (item) => item.key === category,
-                          )?.name}
-                    </p>
-                  </div>
-
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white">
+                {/* PETUNJUK */}
+                <div className="mt-5 rounded-lg border border-[#D5E4E9] bg-white p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#0C3846]">
                     <i
-                      className="bi bi-journal-check text-xl text-[#2A7387]"
+                      className="bi bi-info-circle text-[#2A7387]"
                       aria-hidden="true"
                     />
+                    Petunjuk aktivitas
                   </div>
-                </div>
 
-                {availableQuestions > 0 && (
-                  <p className="mt-2 text-xs text-[#65828B]">
-                    Sesi ini akan menggunakan{" "}
-                    {Math.min(SESSION_SIZE, availableQuestions)} pertanyaan.
-                  </p>
-                )}
+                  <ul className="mt-3 space-y-2 text-sm leading-6 text-[#4E6B75]">
+                    <li>
+                      • Setiap sesi berisi maksimal 10 pertanyaan.
+                    </li>
+                    <li>
+                      • Pilih satu jawaban yang paling tepat.
+                    </li>
+                    <li>
+                      • Pelajari pembahasan setelah memeriksa jawaban.
+                    </li>
+                    <li>
+                      • Tingkat kesulitan sesi berikutnya menyesuaikan hasil latihanmu.
+                    </li>
+                  </ul>
+                </div>
               </div>
 
-              {/* PERBAIKAN: TOMBOL MULAI DAN PESAN ERROR */}
-              <button
-                type="button"
-                onClick={startQuiz}
-                disabled={availableQuestions === 0}
-                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#0C3846] px-6 py-3 font-semibold text-white transition hover:bg-[#2A7387] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {availableQuestions === 0
-                  ? "Soal belum tersedia"
-                  : "Mulai kuis"}
+              <div className="flex flex-col justify-between rounded-xl border border-[#D5E4E9] bg-[#EBF4F7] p-5 sm:p-6 lg:col-span-5">
+                <div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold tracking-wider text-[#2A7387] uppercase">
+                        Kesiapan Sesi
+                      </p>
+                      <p className="mt-2 text-2xl font-bold text-[#0C3846] tabular-nums">
+                        {availableQuestions} soal tersedia
+                      </p>
 
-                <i
-                  className="bi bi-arrow-right"
-                  aria-hidden="true"
-                />
-              </button>
+                      <p className="mt-1 text-sm text-[#4E6B75]">
+                        {category === "ALL"
+                          ? "Semua kategori"
+                          : CATEGORY_OPTIONS.find(
+                              (item) => item.key === category,
+                            )?.name}
+                      </p>
+                    </div>
 
-              {setupError && (
-                <p
-                  role="alert"
-                  className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700"
-                >
-                  {setupError}
-                </p>
-              )}
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white">
+                      <i
+                        className="bi bi-journal-check text-xl text-[#2A7387]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+
+                  {availableQuestions > 0 && (
+                    <p className="mt-4 border-t border-[#D5E4E9] pt-4 text-sm text-[#0C3846]">
+                      Sesi ini akan menggunakan{" "}
+                      <span className="font-bold tabular-nums">
+                        {Math.min(SESSION_SIZE, availableQuestions)}
+                      </span>{" "}
+                      pertanyaan.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={startQuiz}
+                    disabled={availableQuestions === 0}
+                    className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0C3846] px-6 font-semibold text-white transition hover:bg-[#1A5568] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {availableQuestions === 0
+                      ? "Soal belum tersedia"
+                      : "Mulai kuis"}
+
+                    <i
+                      className="bi bi-arrow-right"
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {setupError && (
+                    <p
+                      role="alert"
+                      className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700"
+                    >
+                      {setupError}
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
           )}
 

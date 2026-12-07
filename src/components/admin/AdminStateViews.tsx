@@ -29,7 +29,7 @@ export function AdminEmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-3xl border border-dashed border-[#C8DDE4] bg-white p-8 text-center">
+    <div className="rounded-xl border border-dashed border-[#C8DDE4] bg-white p-8 text-center">
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E4F4F8]">
         <i className={`bi ${icon} text-2xl text-[#2A7387]`} aria-hidden="true" />
       </div>
@@ -50,11 +50,11 @@ export function AdminLoadingSkeleton() {
         {[1, 2, 3, 4].map((item) => (
           <div
             key={item}
-            className="h-28 animate-pulse rounded-3xl border border-[#DCEBF0] bg-white"
+            className="h-28 animate-pulse rounded-xl border border-[#D5E4E9] bg-white"
           />
         ))}
       </div>
-      <div className="h-72 animate-pulse rounded-3xl border border-[#DCEBF0] bg-white" />
+      <div className="h-72 animate-pulse rounded-xl border border-[#D5E4E9] bg-white" />
     </div>
   );
 }

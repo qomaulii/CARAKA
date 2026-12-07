@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getUserRoleFromSupabase, type UserRole } from "@/lib/auth/roles";
 
+const AUTH_CHECK_TIMEOUT_MS = 8000;
+
 export default function AuthHeaderActions({
   onNavigate,
 }: {
@@ -20,12 +22,19 @@ export default function AuthHeaderActions({
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    if (!configured) {
-      return;
-    }
+    if (!configured) return;
 
     const supabase = createClient();
     let mounted = true;
+    let initialCheckFinished = false;
+
+    // PERUBAHAN: Header tidak menggantung tanpa batas saat permintaan auth gagal.
+    const timeoutId = window.setTimeout(() => {
+      if (!mounted || initialCheckFinished) return;
+      setEmail(null);
+      setRole("student");
+      setLoaded(true);
+    }, AUTH_CHECK_TIMEOUT_MS);
 
     async function syncAuthUser(user: { id: string; email?: string } | null) {
       if (!mounted) return;
@@ -43,9 +52,25 @@ export default function AuthHeaderActions({
       setLoaded(true);
     }
 
-    supabase.auth.getUser().then(({ data }) => {
-      void syncAuthUser(data.user ?? null);
-    });
+    // PERUBAHAN: Tangani error dan pastikan state loading selalu diselesaikan.
+    async function loadInitialUser() {
+      try {
+        const { data, error } = await supabase.auth.getUser();
+        if (error) throw error;
+        await syncAuthUser(data.user ?? null);
+      } catch {
+        if (mounted) {
+          setEmail(null);
+          setRole("student");
+          setLoaded(true);
+        }
+      } finally {
+        initialCheckFinished = true;
+        window.clearTimeout(timeoutId);
+      }
+    }
+
+    void loadInitialUser();
 
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       void syncAuthUser(session?.user ?? null);
@@ -53,6 +78,7 @@ export default function AuthHeaderActions({
 
     return () => {
       mounted = false;
+      window.clearTimeout(timeoutId);
       data.subscription.unsubscribe();
     };
   }, [configured]);
@@ -72,7 +98,11 @@ export default function AuthHeaderActions({
   }
 
   if (!loaded) {
-    return <span className="hidden text-sm text-[#65828B] sm:inline">Memeriksa akun...</span>;
+    return (
+      <span className="hidden text-sm text-[#65828B] sm:inline" role="status" aria-live="polite">
+        Memeriksa akun...
+      </span>
+    );
   }
 
   if (!email) {
@@ -81,14 +111,14 @@ export default function AuthHeaderActions({
         <Link
           href="/masuk"
           onClick={onNavigate}
-          className="rounded-xl px-3 py-2 text-sm font-semibold text-[#0C3846] transition hover:bg-[#E4F4F8]"
+          className="inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold text-[#0C3846] transition hover:bg-[#E4F4F8]"
         >
           Masuk
         </Link>
         <Link
           href="/daftar"
           onClick={onNavigate}
-          className="rounded-xl border border-[#DCEBF0] bg-white px-3 py-2 text-sm font-semibold text-[#2A7387] transition hover:border-[#9FD3E3]"
+          className="inline-flex h-10 items-center rounded-full border border-[#DCEBF0] bg-white/90 px-4 text-sm font-semibold text-[#0C3846] transition hover:border-[#2A7387] hover:bg-white"
         >
           Daftar
         </Link>
@@ -102,7 +132,7 @@ export default function AuthHeaderActions({
         <Link
           href="/admin"
           onClick={onNavigate}
-          className="rounded-xl bg-[#E4F4F8] px-3 py-2 text-sm font-semibold text-[#0C3846] transition hover:bg-[#D4EAF0]"
+          className="inline-flex h-10 items-center rounded-full bg-[#E4F4F8] px-4 text-sm font-semibold text-[#0C3846] transition hover:bg-[#D3EAF1]"
         >
           Dashboard Admin
         </Link>
@@ -110,7 +140,7 @@ export default function AuthHeaderActions({
         <Link
           href="/profil"
           onClick={onNavigate}
-          className="rounded-xl px-3 py-2 text-sm font-semibold text-[#0C3846] transition hover:bg-[#E4F4F8]"
+          className="inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold text-[#0C3846] transition hover:bg-[#E4F4F8]"
         >
           Edit Biodata
         </Link>
@@ -119,7 +149,7 @@ export default function AuthHeaderActions({
         type="button"
         onClick={handleSignOut}
         disabled={signingOut}
-        className="rounded-xl border border-[#DCEBF0] bg-white px-3 py-2 text-sm font-semibold text-[#65828B] transition hover:border-[#9FD3E3] disabled:opacity-60"
+        className="h-10 rounded-full border border-[#DCEBF0] bg-white/90 px-4 text-sm font-semibold text-[#526F78] transition hover:border-[#2A7387] disabled:opacity-60"
       >
         {signingOut ? "Keluar..." : "Keluar"}
       </button>

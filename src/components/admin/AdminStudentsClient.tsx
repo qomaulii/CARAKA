@@ -145,7 +145,7 @@ export default function AdminStudentsClient({
       ) : (
         <>
           {/* Tabel desktop */}
-          <div className="hidden overflow-hidden rounded-3xl border border-[#DCEBF0] bg-white md:block">
+          <div className="hidden overflow-hidden rounded-xl border border-[#D5E4E9] bg-white md:block">
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead className="border-b border-[#DCEBF0] bg-[#F7FBFC] text-xs font-bold text-[#65828B] uppercase">

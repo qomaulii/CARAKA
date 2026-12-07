@@ -47,9 +47,9 @@ export default function AdminShell({
   }
 
   return (
-    <div className="min-h-screen bg-[#F7FBFC] text-[#0C3846]">
-      <header className="sticky top-0 z-40 border-b border-[#DCEBF0] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex min-h-[72px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
+    <div className="min-h-screen bg-[#F7FAFB] text-[#0C3846]">
+      <header className="sticky top-0 z-40 border-b border-[#D5E4E9] bg-white">
+        <div className="mx-auto flex h-[72px] max-w-[1600px] items-center justify-between gap-4 px-5 sm:px-8 lg:px-10">
           <div className="flex items-center gap-3">
             <Link
               href="/admin"
@@ -65,18 +65,18 @@ export default function AdminShell({
                 className="h-auto w-[124px] object-contain sm:w-[140px]"
               />
             </Link>
-            <span className="rounded-full bg-[#0C3846] px-3 py-1 text-xs font-bold tracking-wide text-white">
+            <span className="rounded-md bg-[#0C3846] px-2.5 py-1 text-xs font-bold tracking-wide text-white">
               Admin
             </span>
           </div>
 
           <div className="hidden items-center gap-3 md:flex">
-            <span className="rounded-xl bg-[#F7FBFC] px-3 py-2 text-xs font-medium text-[#65828B]">
+            <span className="rounded-lg bg-[#F7FAFB] px-3 py-2 text-xs font-medium text-[#4E6B75]">
               {adminEmail}
             </span>
             <Link
               href="/"
-              className="rounded-xl border border-[#DCEBF0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0C3846] transition hover:border-[#9FD3E3]"
+              className="inline-flex h-9 items-center rounded-lg border border-[#D5E4E9] bg-white px-3.5 text-xs font-semibold text-[#0C3846] transition hover:border-[#2A7387]"
             >
               Beranda CARAKA
             </Link>
@@ -84,7 +84,7 @@ export default function AdminShell({
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
-              className="rounded-xl border border-[#DCEBF0] bg-white px-3.5 py-2 text-xs font-semibold text-[#65828B] transition hover:border-red-200 hover:text-red-700 disabled:opacity-60"
+              className="inline-flex h-9 items-center rounded-lg border border-[#D5E4E9] bg-white px-3.5 text-xs font-semibold text-[#4E6B75] transition hover:border-red-300 hover:text-red-700 disabled:opacity-60"
             >
               {signingOut ? "Keluar..." : "Keluar"}
             </button>
@@ -95,7 +95,7 @@ export default function AdminShell({
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? "Tutup menu admin" : "Buka menu admin"}
             aria-expanded={mobileMenuOpen}
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DCEBF0] text-[#0C3846] transition hover:bg-[#E4F4F8] md:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#D5E4E9] text-[#0C3846] transition hover:bg-[#EBF4F7] md:hidden"
           >
             <i
               className={`bi ${mobileMenuOpen ? "bi-x-lg" : "bi-list"} text-xl`}
@@ -151,13 +151,13 @@ export default function AdminShell({
         )}
       </header>
 
-      <div className="mx-auto grid max-w-7xl gap-6 px-5 py-6 sm:px-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:py-8">
+      <div className="mx-auto grid max-w-[1600px] gap-6 px-5 py-6 sm:px-8 lg:grid-cols-[248px_minmax(0,1fr)] lg:px-10 lg:py-8">
         <aside className="hidden lg:block">
           <nav
             aria-label="Menu Dashboard Admin"
-            className="sticky top-24 space-y-1.5 rounded-3xl border border-[#DCEBF0] bg-white p-3"
+            className="sticky top-24 space-y-1 rounded-xl border border-[#D5E4E9] bg-white p-3"
           >
-            <p className="px-3 py-2 text-[11px] font-bold tracking-wider text-[#65828B] uppercase">
+            <p className="px-3 py-2 text-[11px] font-bold tracking-wider text-[#4E6B75] uppercase">
               Navigasi Admin
             </p>
             {adminNavItems.map((item) => (
@@ -165,10 +165,10 @@ export default function AdminShell({
                 key={item.href}
                 href={item.href}
                 aria-current={isActive(item.href) ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-2xl px-3.5 py-3 text-sm transition ${
+                className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm transition ${
                   isActive(item.href)
-                    ? "bg-[#E4F4F8] font-bold text-[#0C3846]"
-                    : "font-medium text-[#65828B] hover:bg-[#F7FBFC] hover:text-[#0C3846]"
+                    ? "bg-[#EBF4F7] font-semibold text-[#0C3846]"
+                    : "font-medium text-[#4E6B75] hover:bg-[#F7FAFB] hover:text-[#0C3846]"
                 }`}
               >
                 <i

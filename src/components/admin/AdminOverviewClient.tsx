@@ -87,7 +87,7 @@ export default function AdminOverviewClient({
 
       {/* A. Ringkasan pengguna */}
       <section aria-label="Ringkasan pengguna" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-3xl border border-[#DCEBF0] bg-white p-5">
+        <div className="rounded-xl border border-[#D5E4E9] bg-white p-5">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-[#65828B]">
               Total siswa terdaftar
@@ -104,7 +104,7 @@ export default function AdminOverviewClient({
           </p>
         </div>
 
-        <div className="rounded-3xl border border-[#DCEBF0] bg-white p-5">
+        <div className="rounded-xl border border-[#D5E4E9] bg-white p-5">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-[#65828B]">
               Pengguna aktif (30 hari)
@@ -121,7 +121,7 @@ export default function AdminOverviewClient({
           </p>
         </div>
 
-        <div className="rounded-3xl border border-[#DCEBF0] bg-white p-5">
+        <div className="rounded-xl border border-[#D5E4E9] bg-white p-5">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-[#65828B]">
               Total sesi pembelajaran
@@ -138,7 +138,7 @@ export default function AdminOverviewClient({
           </p>
         </div>
 
-        <div className="rounded-3xl border border-[#DCEBF0] bg-white p-5">
+        <div className="rounded-xl border border-[#D5E4E9] bg-white p-5">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-[#65828B]">
               Kenaikan tingkat adaptif
@@ -159,7 +159,7 @@ export default function AdminOverviewClient({
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* B. Statistik aktivitas */}
-        <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+        <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-[#0C3846]">
@@ -215,7 +215,7 @@ export default function AdminOverviewClient({
         </section>
 
         {/* Distribusi siswa kelas 3-6 */}
-        <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+        <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-[#0C3846]">
@@ -269,7 +269,7 @@ export default function AdminOverviewClient({
       </div>
 
       {/* Aktivitas terbaru */}
-      <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+      <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-[#0C3846]">

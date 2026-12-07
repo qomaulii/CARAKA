@@ -1,4 +1,3 @@
-
 "use client";
 
 import Image from "next/image";
@@ -23,9 +22,14 @@ export default function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#DCEBF0] bg-white/95 backdrop-blur">
-      <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
-        <div className="flex min-h-[76px] items-center justify-between gap-4">
+    <header className="sticky top-0 z-50 border-b border-[#DCEBF0] bg-[#F7FBFC]/90 backdrop-blur-md transition-colors duration-[400ms]">
+      <div className="container-caraka relative">
+        <a href="#main-content" className="skip-link">
+          Langsung ke konten
+        </a>
+
+        <div className="flex h-[74px] items-center justify-between gap-4">
+          {/* Kiri: Logo CARAKA */}
           <Link
             href="/"
             className="shrink-0"
@@ -38,39 +42,43 @@ export default function SiteHeader() {
               width={180}
               height={70}
               priority
-              className="h-auto w-[132px] object-contain sm:w-[155px]"
+              className="h-auto w-[124px] object-contain sm:w-[140px]"
             />
           </Link>
 
+          {/* Tengah: Navigasi horizontal dengan indikator garis pendek */}
           <nav
             aria-label="Navigasi utama"
             className="hidden items-center gap-8 md:flex"
           >
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={isActive(item.href) ? "page" : undefined}
-                className={`text-sm transition-colors ${
-                  isActive(item.href)
-                    ? "font-bold text-[#0C3846]"
-                    : "font-medium text-[#65828B] hover:text-[#0C3846]"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
+            {navItems.map((item) => {
+              const active = isActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`group relative py-2 text-[15px] transition-colors duration-[400ms] ${
+                    active
+                      ? "font-semibold text-[#0C3846]"
+                      : "font-medium text-[#65828B] hover:text-[#0C3846]"
+                  }`}
+                >
+                  {item.label}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute bottom-0 left-1/2 h-[2px] -translate-x-1/2 rounded-full bg-[#2A7387] transition-all duration-[400ms] ${
+                      active ? "w-5 opacity-100" : "w-0 opacity-0 group-hover:w-3 group-hover:opacity-50"
+                    }`}
+                  />
+                </Link>
+              );
+            })}
           </nav>
 
-          <div className="hidden items-center gap-3 md:flex">
+          {/* Kanan: Masuk / Daftar / Status Akun */}
+          <div className="hidden items-center gap-2.5 md:flex">
             <AuthHeaderActions />
-            <Link
-              href="/aktivitas"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0C3846] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#2A7387]"
-            >
-              Mulai belajar
-              <i className="bi bi-arrow-right" aria-hidden="true" />
-            </Link>
           </div>
 
           <button
@@ -79,7 +87,7 @@ export default function SiteHeader() {
             aria-label={menuOpen ? "Tutup menu" : "Buka menu"}
             aria-expanded={menuOpen}
             aria-controls="mobile-navigation"
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#DCEBF0] text-[#0C3846] transition hover:bg-[#E4F4F8] md:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#DCEBF0] bg-white/80 text-[#0C3846] transition hover:bg-[#E4F4F8] md:hidden"
           >
             <i
               className={`bi ${menuOpen ? "bi-x-lg" : "bi-list"} text-xl`}
@@ -94,33 +102,26 @@ export default function SiteHeader() {
             aria-label="Navigasi seluler"
             className="border-t border-[#DCEBF0] py-4 md:hidden"
           >
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1">
               {navItems.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
                   aria-current={isActive(item.href) ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
-                  className={`rounded-xl px-4 py-3 text-sm ${
+                  className={`flex min-h-11 items-center rounded-lg px-4 text-[15px] ${
                     isActive(item.href)
-                      ? "bg-[#E4F4F8] font-bold text-[#0C3846]"
-                      : "font-medium text-[#65828B] hover:bg-[#F7FBFC]"
+                      ? "bg-[#E4F4F8] font-semibold text-[#0C3846]"
+                      : "font-medium text-[#65828B] hover:bg-white"
                   }`}
                 >
                   {item.label}
                 </Link>
               ))}
 
-              <div className="mt-2 flex flex-wrap items-center gap-2 px-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#DCEBF0] pt-3">
                 <AuthHeaderActions onNavigate={() => setMenuOpen(false)} />
               </div>
-              <Link
-                href="/aktivitas"
-                onClick={() => setMenuOpen(false)}
-                className="mt-2 rounded-xl bg-[#0C3846] px-4 py-3 text-center text-sm font-semibold text-white"
-              >
-                Mulai belajar
-              </Link>
             </div>
           </nav>
         )}

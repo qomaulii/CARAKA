@@ -76,7 +76,7 @@ export default function AdminResultsClient({
       ) : (
         <div className="space-y-6">
           {/* 1. KNOWLEDGE */}
-          <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+          <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E4F4F8]">
@@ -180,7 +180,7 @@ export default function AdminResultsClient({
           </section>
 
           {/* 2. CREATIVITY */}
-          <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+          <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFF3D9]">
                 <i className="bi bi-palette text-xl text-[#94651B]" aria-hidden="true" />
@@ -251,7 +251,7 @@ export default function AdminResultsClient({
           </section>
 
           {/* 3. SELF-EXPRESSION */}
-          <section className="rounded-3xl border border-[#DCEBF0] bg-white p-6">
+          <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E4F4F8]">
                 <i

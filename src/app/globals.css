@@ -1,16 +1,24 @@
-
 @import "bootstrap-icons/font/bootstrap-icons.css";
 @import "tailwindcss";
 
 :root {
   --background: #f7fbfc;
   --foreground: #0c3846;
-  --brand-primary: #0c3846;
-  --brand-secondary: #2a7387;
-  --brand-surface: #e4f4f8;
-  --brand-accent: #fff3d9;
-  --brand-border: #dcebf0;
-  --text-muted: #65828b;
+  --deep-teal: #0c3846;
+  --ocean-teal: #2a7387;
+  --pale-cyan: #e4f4f8;
+  --soft-ice: #f7fbfc;
+  --warm-cream: #fff3d9;
+  --muted-teal: #65828b;
+  --border-teal: #dcebf0;
+  --white: #ffffff;
+  --caraka-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --caraka-motion-hero: 900ms;
+  --caraka-motion-reveal: 800ms;
+  --caraka-motion-stagger: 140ms;
+  --caraka-motion-hover: 350ms;
+  --caraka-motion-header: 400ms;
+  --caraka-motion-section: 650ms;
 }
 
 @theme inline {
@@ -31,8 +39,8 @@ html {
 body {
   min-height: 100%;
   margin: 0;
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--soft-ice);
+  color: var(--deep-teal);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -60,4 +68,124 @@ button:disabled {
 :focus-visible {
   outline: 3px solid #70b6ca;
   outline-offset: 3px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.container-caraka {
+  width: 92%;
+  max-width: 1440px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.font-editorial-serif {
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-style: italic;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background: #0c3846;
+  color: #ffffff;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 0px 0px 8px 0px;
+}
+
+.skip-link:focus {
+  left: 16px;
+  top: 12px;
+}
+
+/* CARAKA Motion System — slow, calm, and consistent */
+.hero-enter {
+  animation: carakaFadeUp var(--caraka-motion-hero) var(--caraka-ease) both;
+}
+
+.hero-enter-delayed {
+  animation: carakaFadeUp var(--caraka-motion-hero) var(--caraka-ease) 140ms both;
+}
+
+/* Visible by default; reveal is armed only after IntersectionObserver attaches. */
+.reveal-base {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--reveal-duration, var(--caraka-motion-reveal)) var(--caraka-ease),
+    transform var(--reveal-duration, var(--caraka-motion-reveal)) var(--caraka-ease);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.reveal-base.reveal-armed:not(.is-visible) {
+  opacity: 0;
+  transform: translateY(22px);
+}
+
+.reveal-base.is-visible {
+  opacity: 1;
+  transform: translateY(0px);
+}
+
+.glass-card {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0px 14px 36px -18px rgba(12, 56, 70, 0.16);
+  transition:
+    transform var(--caraka-motion-hover) var(--caraka-ease),
+    box-shadow var(--caraka-motion-hover) var(--caraka-ease),
+    border-color var(--caraka-motion-hover) var(--caraka-ease);
+}
+
+.glass-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0px 20px 42px -18px rgba(12, 56, 70, 0.22);
+}
+
+.section-motion {
+  scroll-margin-top: 74px;
+  transition:
+    background-color var(--caraka-motion-section) var(--caraka-ease),
+    border-color var(--caraka-motion-section) var(--caraka-ease);
+}
+
+.activity-art img {
+  filter: drop-shadow(0px 12px 14px rgba(12, 56, 70, 0.08));
+}
+
+@keyframes carakaFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hero-enter,
+  .hero-enter-delayed,
+  .reveal-base,
+  .reveal-base.reveal-armed:not(.is-visible),
+  .reveal-base.is-visible,
+  .glass-card,
+  .glass-card:hover,
+  .section-motion {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }

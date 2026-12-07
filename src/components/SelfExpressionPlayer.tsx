@@ -88,14 +88,14 @@ const SCENARIO_VISUALS: Record<
   cooperation: {
     label: "Kerja sama",
     icon: "bi-people",
-    backgroundClass: "bg-[#EAEAFF]",
-    iconClass: "text-[#625CA8]",
+    backgroundClass: "bg-[#E6F1F5]",
+    iconClass: "text-[#2A7387]",
   },
   honesty: {
     label: "Kejujuran",
     icon: "bi-shield-check",
-    backgroundClass: "bg-[#F2ECFF]",
-    iconClass: "text-[#7855A8]",
+    backgroundClass: "bg-[#FDF6E9]",
+    iconClass: "text-[#94651B]",
   },
   digital: {
     label: "Dunia digital",
@@ -636,37 +636,48 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
   }
 
   return (
-    <main className="min-h-screen bg-[#F7FBFC]">
+    <main className="min-h-screen bg-[#F7FAFB]">
       <SiteHeader />
 
-      <section className="mx-auto max-w-4xl px-4 py-6 sm:px-8 sm:py-10">
-        <Link
-          href="/aktivitas"
-          className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#65828B] transition hover:text-[#0C3846]"
-        >
-          <i className="bi bi-arrow-left" aria-hidden="true" />
-          Kembali ke aktivitas
-        </Link>
+      <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Link
+            href="/aktivitas"
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#4E6B75] transition hover:text-[#0C3846]"
+          >
+            <i className="bi bi-arrow-left" aria-hidden="true" />
+            Kembali ke aktivitas
+          </Link>
 
-        <div className="mt-5 rounded-3xl border border-[#DCEBF0] bg-white p-5 sm:p-8">
-          <header className="flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#E4F4F8]">
-              <i
-                className="bi bi-chat-square-text text-2xl text-[#2A7387]"
-                aria-hidden="true"
-              />
+          <div className="flex items-center gap-3 rounded-lg border border-[#D5E4E9] bg-white px-4 py-2">
+            <span className="text-xs font-semibold text-[#0C3846]">Profil belajar: Kelas {grade}</span>
+            <Link href="/profil?next=/aktivitas/self-expression" className="text-xs font-semibold text-[#2A7387] hover:underline">
+              Ubah profil
+            </Link>
+          </div>
+        </div>
+
+        <div className="mt-6 rounded-xl border border-[#D5E4E9] bg-white p-6 sm:p-9">
+          <header className="flex flex-col gap-3 border-b border-[#EBF4F7] pb-6 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#EBF4F7]">
+                <i
+                  className="bi bi-chat-square-text text-2xl text-[#2A7387]"
+                  aria-hidden="true"
+                />
+              </div>
+              <div>
+                <p className="text-xs font-bold tracking-wider text-[#2A7387] uppercase">
+                  Aktivitas 03
+                </p>
+                <h1 className="text-2xl font-bold tracking-tight text-[#0C3846] sm:text-3xl">
+                  Self-Expression
+                </h1>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-bold tracking-wide text-[#2A7387]">
-                AKTIVITAS 03
-              </p>
-              <h1 className="text-2xl font-bold text-[#0C3846] sm:text-3xl">
-                Self-Expression
-              </h1>
-              <p className="mt-1 text-sm text-[#65828B]">
-                Sampaikan pendapat, perasaan, pilihan tindakan, dan alasanmu.
-              </p>
-            </div>
+            <p className="text-sm text-[#4E6B75]">
+              Sampaikan pendapat, perasaan, pilihan tindakan, dan alasanmu.
+            </p>
           </header>
 
           {!started && !finished && (

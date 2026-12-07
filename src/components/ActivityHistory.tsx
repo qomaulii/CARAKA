@@ -185,26 +185,26 @@ export default function ActivityHistory() {
       )}
 
       {history.length === 0 ? (
-        <div className="mt-5 rounded-3xl border border-dashed border-[#C8DDE4] bg-white p-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E4F4F8]">
-            <i className="bi bi-journal-text text-2xl text-[#2A7387]" />
+        <div className="mt-5 rounded-xl border border-dashed border-[#C8DDE4] bg-white p-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-[#EBF4F7]">
+            <i className="bi bi-journal-text text-xl text-[#2A7387]" />
           </div>
 
           <h3 className="mt-4 font-bold text-[#0C3846]">
             Belum ada riwayat belajar
           </h3>
 
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#65828B]">
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#4E6B75]">
             Aktivitas yang telah selesai akan muncul di sini.
             Mulailah satu kegiatan untuk mencatat perkembangan belajarmu.
           </p>
         </div>
       ) : (
-        <div className="mt-5 space-y-4">
+        <div className="mt-5 divide-y divide-[#D5E4E9] overflow-hidden rounded-xl border border-[#D5E4E9] bg-white">
           {history.map((record) => (
             <article
               key={record.id}
-              className="rounded-2xl border border-[#DCEBF0] bg-white p-5"
+              className="p-5 sm:p-6"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-center gap-3">
