@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 
-export const runtime = "nodejs";
-
 export async function POST() {
   const userClient = await createClient();
   const { data: { user }, error: userError } = await userClient.auth.getUser();
