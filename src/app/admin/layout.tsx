@@ -12,6 +12,8 @@ export const metadata: Metadata = {
   description: "Panel pengelolaan dan analitik pembelajaran CARAKA.",
 };
 
+export const instant = false; // PERUBAHAN: Gate autentikasi memakai data request dan tidak diprerender.
+
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <Suspense

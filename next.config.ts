@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* PERUBAHAN: Izinkan host LAN CARAKA memuat aset development Next.js. */
-  allowedDevOrigins: ["192.168.56.1"],
+  /* config options here */
   cacheComponents: true,
+  allowedDevOrigins: ["192.168.56.1"], // PERUBAHAN: izinkan host development melalui IP LAN CARAKA.
   partialPrefetching: true,
   turbopack: {
     rules: {

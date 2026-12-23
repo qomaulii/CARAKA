@@ -10,7 +10,7 @@ interface CocoDictionaryEntry {
   keywords: string[];
 }
 
-// Pemetaan kelas COCO (bahasa Inggris) ke nama objek dan sinonim langsung bahasa Indonesia.
+// Pemetaan label kelas objek COCO (bahasa Inggris) ke nama objek dan sinonim bahasa Indonesia.
 // Daftar ini sengaja hanya mencakup penyebutan langsung objek (bukan kata terkait tidak langsung).
 const COCO_TO_INDONESIAN: Record<string, CocoDictionaryEntry> = {
   person: {

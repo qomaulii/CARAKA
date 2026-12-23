@@ -38,7 +38,7 @@ export function resolvePostLoginRedirect(
 ): string {
   const safeNext = safeRedirectPath(
     requestedNext,
-    role === "admin" ? "/admin" : "/aktivitas",
+    role === "admin" ? "/admin" : "/dashboard",
   );
 
   if (role === "admin") {
@@ -48,7 +48,7 @@ export function resolvePostLoginRedirect(
   }
 
   if (safeNext === "/admin" || safeNext.startsWith("/admin/")) {
-    return "/aktivitas";
+    return "/dashboard";
   }
 
   return safeNext;

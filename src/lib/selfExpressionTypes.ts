@@ -51,11 +51,10 @@ export interface SelfExpressionScenario {
   id: string;
   title: string;
 
-  // Kelompok usia tetap dipertahankan untuk kompatibilitas profil lama.
+  // Kelompok sumber skenario; tidak digunakan untuk memfilter siswa.
   ageBand: SelfExpressionScenarioAgeBand;
 
-  // PERUBAHAN: kelas individual untuk distribusi 50 skenario per kelas.
-  // Sementara opsional karena bank sembilan skenario lama belum diperbarui.
+  // Metadata grade pada JSON hanya menandai sumber/kelompok konten, bukan profil siswa.
   grade?: SelfExpressionGrade;
 
   complexity: SelfExpressionComplexity;
@@ -87,7 +86,6 @@ export interface SelfExpressionSessionRecord {
   schemaVersion: 1;
   sessionId: string;
   activity: "self-expression";
-  grade: SelfExpressionGrade | null;
   ageBand: SelfExpressionAgeBand;
   scenarioId: string;
   scenarioTitle: string;
@@ -102,11 +100,12 @@ export interface SelfExpressionSessionRecord {
   finishReason: SelfExpressionFinishReason;
   indicators: SelfExpressionIndicators;
   evaluation?: SelfExpressionEvaluationResult;
+  score?: number; // PERUBAHAN: skor formatif tiga dimensi ekspresi.
+  strengths?: string[]; // PERUBAHAN: aspek yang sudah berkembang.
+  growthAreas?: string[]; // PERUBAHAN: aspek yang dapat dilatih berikutnya.
 }
 
 export interface SelfExpressionProfile {
-  ageBand: SelfExpressionAgeBand;
-  grade: SelfExpressionGrade | null;
   complexity: SelfExpressionComplexity;
   lowIndicatorStreak: number;
   sessionsCompleted: number;

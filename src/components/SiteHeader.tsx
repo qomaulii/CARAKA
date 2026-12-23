@@ -22,7 +22,7 @@ export default function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#DCEBF0] bg-[#F7FBFC]/90 backdrop-blur-md transition-colors duration-[400ms]">
+    <header className="sticky top-0 z-50 border-b border-[#DCEBF0] bg-[#F7FBFC]/90 backdrop-blur-md transition-[background-color,backdrop-filter,border-color] duration-[400ms]">
       <div className="container-caraka relative">
         <a href="#main-content" className="skip-link">
           Langsung ke konten

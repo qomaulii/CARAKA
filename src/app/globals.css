@@ -12,13 +12,6 @@
   --muted-teal: #65828b;
   --border-teal: #dcebf0;
   --white: #ffffff;
-  --caraka-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --caraka-motion-hero: 900ms;
-  --caraka-motion-reveal: 800ms;
-  --caraka-motion-stagger: 140ms;
-  --caraka-motion-hover: 350ms;
-  --caraka-motion-header: 400ms;
-  --caraka-motion-section: 650ms;
 }
 
 @theme inline {
@@ -86,6 +79,20 @@ button:disabled {
   font-style: italic;
 }
 
+.glass-card {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0px 14px 36px -18px rgba(12, 56, 70, 0.16);
+  transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 350ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 350ms ease;
+}
+
+.glass-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0px 20px 42px -18px rgba(12, 56, 70, 0.22);
+}
+
 .skip-link {
   position: absolute;
   left: -9999px;
@@ -104,65 +111,36 @@ button:disabled {
   top: 12px;
 }
 
-/* CARAKA Motion System — slow, calm, and consistent */
+/* Reveal Animations: konten terlihat secara default; animasi aktif setelah observer siap. */
 .hero-enter {
-  animation: carakaFadeUp var(--caraka-motion-hero) var(--caraka-ease) both;
+  animation: carakaFadeUp 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .hero-enter-delayed {
-  animation: carakaFadeUp var(--caraka-motion-hero) var(--caraka-ease) 140ms both;
+  animation: carakaFadeUp 900ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
 }
 
-/* Visible by default; reveal is armed only after IntersectionObserver attaches. */
 .reveal-base {
   opacity: 1;
   transform: none;
-  transition:
-    opacity var(--reveal-duration, var(--caraka-motion-reveal)) var(--caraka-ease),
-    transform var(--reveal-duration, var(--caraka-motion-reveal)) var(--caraka-ease);
-  transition-delay: var(--reveal-delay, 0ms);
 }
 
-.reveal-base.reveal-armed:not(.is-visible) {
+.reveal-base.reveal-enhanced {
   opacity: 0;
   transform: translateY(22px);
+  transition: opacity 800ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 800ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.reveal-base.is-visible {
+.reveal-base.reveal-enhanced.is-visible {
   opacity: 1;
   transform: translateY(0px);
-}
-
-.glass-card {
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0px 14px 36px -18px rgba(12, 56, 70, 0.16);
-  transition:
-    transform var(--caraka-motion-hover) var(--caraka-ease),
-    box-shadow var(--caraka-motion-hover) var(--caraka-ease),
-    border-color var(--caraka-motion-hover) var(--caraka-ease);
-}
-
-.glass-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0px 20px 42px -18px rgba(12, 56, 70, 0.22);
-}
-
-.section-motion {
-  scroll-margin-top: 74px;
-  transition:
-    background-color var(--caraka-motion-section) var(--caraka-ease),
-    border-color var(--caraka-motion-section) var(--caraka-ease);
-}
-
-.activity-art img {
-  filter: drop-shadow(0px 12px 14px rgba(12, 56, 70, 0.08));
 }
 
 @keyframes carakaFadeUp {
   from {
     opacity: 0;
-    transform: translateY(22px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -178,14 +156,82 @@ button:disabled {
   .hero-enter,
   .hero-enter-delayed,
   .reveal-base,
-  .reveal-base.reveal-armed:not(.is-visible),
-  .reveal-base.is-visible,
+  .reveal-base.reveal-enhanced,
+  .reveal-base.reveal-enhanced.is-visible,
   .glass-card,
-  .glass-card:hover,
-  .section-motion {
-    animation: none !important;
-    transition: none !important;
-    opacity: 1 !important;
-    transform: none !important;
+  .glass-card:hover {
+    animation: none;
+    transition: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* PERUBAHAN: skala komponen ruang siswa dipadatkan agar konsisten dengan dashboard Admin. */
+.student-workspace-content {
+  font-size: 14px;
+}
+
+.student-workspace-content .text-4xl {
+  font-size: 28px !important;
+  line-height: 1.2 !important;
+}
+
+.student-workspace-content .text-3xl {
+  font-size: 26px !important;
+  line-height: 1.22 !important;
+}
+
+.student-workspace-content .text-2xl {
+  font-size: 22px !important;
+  line-height: 1.25 !important;
+}
+
+.student-workspace-content .text-xl {
+  font-size: 18px !important;
+  line-height: 1.32 !important;
+}
+
+.student-workspace-content .text-lg {
+  font-size: 16px !important;
+  line-height: 1.4 !important;
+}
+
+.student-workspace-content .text-base {
+  font-size: 14px !important;
+  line-height: 1.55 !important;
+}
+
+.student-workspace aside nav::-webkit-scrollbar {
+  width: 5px;
+}
+
+.student-workspace aside nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(101, 127, 136, 0.22);
+}
+
+.student-workspace aside nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.student-game-page h1 {
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.student-game-page h2 {
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+@media (max-width: 640px) {
+  .student-workspace-content .text-4xl,
+  .student-workspace-content .text-3xl {
+    font-size: 23px !important;
+  }
+
+  .student-workspace-content .text-2xl {
+    font-size: 20px !important;
   }
 }

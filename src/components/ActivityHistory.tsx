@@ -243,12 +243,6 @@ export default function ActivityHistory() {
                   {record.responses.length} respons
                 </span>
 
-                {record.grade && (
-                  <span className="rounded-full bg-[#F1F7F9] px-3 py-1.5">
-                    Kelas {record.grade}
-                  </span>
-                )}
-
                 {record.category && (
                   <span className="rounded-full bg-[#F1F7F9] px-3 py-1.5">
                     {record.category}

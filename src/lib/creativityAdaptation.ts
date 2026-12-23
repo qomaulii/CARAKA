@@ -1,6 +1,5 @@
 import { getUserScopedStorageKey } from "@/lib/userScopedStorage";
 import type {
-  CreativityAgeBand,
   CreativityComplexity,
   CreativityIndicators,
   CreativityProfile,
@@ -144,10 +143,9 @@ export function analyzeCreativityResponse(
   };
 }
 
-export function createDefaultCreativityProfile(ageBand: CreativityAgeBand): CreativityProfile {
+export function createDefaultCreativityProfile(): CreativityProfile {
   return {
-    ageBand,
-    complexity: "medium",
+    complexity: "simple",
     lowIndicatorStreak: 0,
     sessionsCompleted: 0,
     recentSceneIds: [],
@@ -155,46 +153,78 @@ export function createDefaultCreativityProfile(ageBand: CreativityAgeBand): Crea
   };
 }
 
+const CURRENT_PROFILE_KEY = "creativity:profile:v2:general";
+
 export function loadCreativityProfile(
-  ageBand: CreativityAgeBand,
   userId?: string,
-  grade?: number,
 ): CreativityProfile {
-  if (typeof window === "undefined") return createDefaultCreativityProfile(ageBand);
+  const defaultProfile = createDefaultCreativityProfile();
+  if (typeof window === "undefined") return defaultProfile;
 
   try {
-    const profileKey = `${PROFILE_STORAGE_PREFIX}${ageBand}${grade ? `:grade-${grade}` : ""}`;
-    const raw = window.localStorage.getItem(getUserScopedStorageKey(userId, profileKey));
-    if (!raw) return createDefaultCreativityProfile(ageBand);
+    const currentKey = getUserScopedStorageKey(userId, CURRENT_PROFILE_KEY);
+    const currentRaw = window.localStorage.getItem(currentKey);
+    if (currentRaw) {
+      const parsed = JSON.parse(currentRaw) as Partial<CreativityProfile> & { ageBand?: unknown };
+      const parsedProfile = { ...parsed };
+      delete parsedProfile.ageBand;
+      const validComplexity = COMPLEXITY_ORDER.includes(parsedProfile.complexity as CreativityComplexity);
+      return {
+        ...defaultProfile,
+        ...parsedProfile,
+        complexity: validComplexity ? (parsedProfile.complexity as CreativityComplexity) : "simple",
+        lowIndicatorStreak: typeof parsed.lowIndicatorStreak === "number" && Number.isFinite(parsed.lowIndicatorStreak) ? Math.max(0, parsed.lowIndicatorStreak) : 0,
+        sessionsCompleted: typeof parsed.sessionsCompleted === "number" && Number.isFinite(parsed.sessionsCompleted) ? Math.max(0, parsed.sessionsCompleted) : 0,
+        recentSceneIds: Array.isArray(parsed.recentSceneIds) ? parsed.recentSceneIds.filter((value): value is string => typeof value === "string").slice(0, 3) : [],
+      };
+    }
 
-    const parsed = JSON.parse(raw) as Partial<CreativityProfile>;
-    const validComplexity = COMPLEXITY_ORDER.includes(parsed.complexity as CreativityComplexity);
+    // Migrasikan progres adaptif lama yang sebelumnya terpisah berdasarkan kelas.
+    const legacyProfiles: CreativityProfile[] = [];
+    for (const legacyBand of ["kelas-3-4", "kelas-5-6", "umum"] as const) {
+      for (const legacyGrade of [3, 4, 5, 6, undefined]) {
+        const legacyKey = `${PROFILE_STORAGE_PREFIX}${legacyBand}${legacyGrade ? `:grade-${legacyGrade}` : ""}`;
+        const raw = window.localStorage.getItem(getUserScopedStorageKey(userId, legacyKey));
+        if (!raw) continue;
+        try {
+          const parsed = JSON.parse(raw) as Partial<CreativityProfile> & { ageBand?: unknown };
+          const parsedProfile = { ...parsed };
+          delete parsedProfile.ageBand;
+          if (!COMPLEXITY_ORDER.includes(parsedProfile.complexity as CreativityComplexity)) continue;
+          legacyProfiles.push({
+            ...defaultProfile,
+            ...parsedProfile,
+            complexity: parsedProfile.complexity as CreativityComplexity,
+            lowIndicatorStreak: typeof parsed.lowIndicatorStreak === "number" ? Math.max(0, parsed.lowIndicatorStreak) : 0,
+            sessionsCompleted: typeof parsed.sessionsCompleted === "number" ? Math.max(0, parsed.sessionsCompleted) : 0,
+            recentSceneIds: Array.isArray(parsed.recentSceneIds) ? parsed.recentSceneIds.filter((value): value is string => typeof value === "string").slice(0, 3) : [],
+          });
+        } catch {
+          // Abaikan profil lama yang rusak dan lanjutkan membaca key berikutnya.
+        }
+      }
+    }
 
-    return {
-      ...createDefaultCreativityProfile(ageBand),
-      ...parsed,
-      ageBand,
-      complexity: validComplexity ? (parsed.complexity as CreativityComplexity) : "medium",
-      lowIndicatorStreak: typeof parsed.lowIndicatorStreak === "number" ? parsed.lowIndicatorStreak : 0,
-      sessionsCompleted: typeof parsed.sessionsCompleted === "number" ? parsed.sessionsCompleted : 0,
-      recentSceneIds: Array.isArray(parsed.recentSceneIds)
-        ? parsed.recentSceneIds.filter((value): value is string => typeof value === "string")
-        : [],
-    };
+    const migrated = legacyProfiles.sort(
+      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+    )[0] ?? defaultProfile;
+    window.localStorage.setItem(currentKey, JSON.stringify(migrated));
+    return migrated;
   } catch {
-    return createDefaultCreativityProfile(ageBand);
+    return defaultProfile;
   }
 }
 
 export function saveCreativityProfile(
   profile: CreativityProfile,
   userId?: string,
-  grade?: number,
 ): boolean {
   if (typeof window === "undefined") return false;
   try {
-    const profileKey = `${PROFILE_STORAGE_PREFIX}${profile.ageBand}${grade ? `:grade-${grade}` : ""}`;
-    window.localStorage.setItem(getUserScopedStorageKey(userId, profileKey), JSON.stringify(profile));
+    window.localStorage.setItem(
+      getUserScopedStorageKey(userId, CURRENT_PROFILE_KEY),
+      JSON.stringify(profile),
+    );
     return true;
   } catch {
     return false;
@@ -221,11 +251,12 @@ export function chooseCreativityScene(
   scenes: CreativityScene[],
   profile: CreativityProfile,
 ): CreativityScene | null {
-  const ageScenes = scenes.filter((scene) => scene.ageBand === profile.ageBand);
-  if (ageScenes.length === 0) return null;
+  // Semua stimulus tersedia untuk seluruh pengguna; ageBand hanya metadata konten lama.
+  const availableScenes = scenes;
+  if (availableScenes.length === 0) return null;
 
-  let candidates = ageScenes.filter((scene) => scene.complexity === profile.complexity);
-  if (candidates.length === 0) candidates = ageScenes;
+  let candidates = availableScenes.filter((scene) => scene.complexity === profile.complexity);
+  if (candidates.length === 0) candidates = availableScenes;
 
   const notRecentlyUsed = candidates.filter((scene) => !profile.recentSceneIds.includes(scene.id));
   const finalCandidates = notRecentlyUsed.length > 0 ? notRecentlyUsed : candidates;

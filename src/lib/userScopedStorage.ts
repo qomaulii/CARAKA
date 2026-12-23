@@ -10,10 +10,20 @@ export function getUserScopedStorageKey(
 export function getKnowledgeLevelStorageKey(
   category: string,
   userId?: string,
-  grade?: number,
 ): string {
-  // PERUBAHAN: Kelas ikut menjadi bagian key agar pergantian kelas tidak memakai tingkat belajar lama.
+  // Tingkat belajar sekarang berlaku per akun dan kategori, bukan per kelas.
   return userId
-    ? `cakara:user:${userId}:knowledge-level:grade-${grade ?? "unknown"}:${category}`
+    ? `cakara:user:${userId}:knowledge-level:${category}`
     : `cakara_knowledge_level_${category}`;
+}
+
+export function getLegacyKnowledgeLevelStorageKeys(
+  category: string,
+  userId?: string,
+): string[] {
+  // Baca format lama satu kali agar progres siswa tidak hilang setelah migrasi.
+  if (!userId) return [];
+  return [3, 4, 5, 6].map(
+    (grade) => `cakara:user:${userId}:knowledge-level:grade-${grade}:${category}`,
+  );
 }

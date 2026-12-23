@@ -283,17 +283,12 @@ function getResponseCategory(
 // ============================================================
 
 export function getAdaptiveLearningRecommendation(
-  grade?: number,
   selectedCategory?: string,
   userId?: string,
 ): AdaptiveLearningRecommendation | null {
-  // Ambil riwayat Knowledge; filter kelas hanya diterapkan jika parameter grade diberikan.
+  // Analisis progres Knowledge menggabungkan seluruh riwayat akun, tanpa filter kelas.
   const recentSessions = loadActivityHistory(userId)
-    .filter(
-      (record) =>
-        record.activity === "knowledge" &&
-        (typeof grade !== "number" || record.grade === grade),
-    )
+    .filter((record) => record.activity === "knowledge")
     .sort(
       (a, b) =>
         new Date(b.completedAt).getTime() -

@@ -12,7 +12,6 @@ export type LearningDifficultyChange =
 export interface LearningSessionPayload {
   clientSessionId: string;
   activityType: ActivityType;
-  grade: 3 | 4 | 5 | 6;
   completedAt: string;
   durationSeconds: number | null;
   category: string | null;
@@ -112,7 +111,7 @@ function toDatabaseRow(userId: string, payload: LearningSessionPayload) {
     client_session_id: payload.clientSessionId,
     user_id: userId,
     activity_type: payload.activityType,
-    grade: payload.grade,
+    grade: null,
     completed_at: payload.completedAt,
     duration_seconds: payload.durationSeconds,
     category: payload.category,

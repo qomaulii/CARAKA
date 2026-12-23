@@ -9,7 +9,7 @@ import {
   shouldShowSelfExpressionHelp,
   updateSelfExpressionProfile,
 } from "./selfExpressionAdaptation";
-import type { SelfExpressionScenario } from "./selfExpressionTypes.ts";
+import type { SelfExpressionProfile, SelfExpressionScenario } from "./selfExpressionTypes.ts";
 
 function scenario(id: string): SelfExpressionScenario {
   const found = SELF_EXPRESSION_SCENARIOS.find((item) => item.id === id);
@@ -17,17 +17,17 @@ function scenario(id: string): SelfExpressionScenario {
   return found;
 }
 
-const lonelyFriend = scenario("se-teman-sendirian-34");
-const newStudent = scenario("se-teman-baru-56");
-const trash = scenario("se-sampah-halaman-34");
-const queue = scenario("se-antre-kantin-34");
-const homework = scenario("se-tugas-vs-main-56");
-const litterHabit = scenario("se-sampah-halaman-56");
+const lonelyFriend = scenario("se-g3-001");
+const newStudent = scenario("se-g3-004");
+const trash = scenario("se-g5-003");
+const queue = scenario("se-g3-022");
+const homework = scenario("se-g3-045");
+const litterHabit = scenario("se-g5-003");
 
 describe("analisis empat indikator Self-Expression", () => {
   it("mengenali perasaan, pendapat, tindakan siswa, dan alasan", () => {
     const result = analyzeSelfExpressionResponse(
-      "Menurutku dia merasa sedih. Aku akan mengajaknya bermain karena dia kesepian.",
+      "Menurutku teman yang belum diajak bermain merasa sedih. Aku akan mengajak bermain bersama karena dia sendirian.",
       lonelyFriend,
     );
 
@@ -42,20 +42,20 @@ describe("analisis empat indikator Self-Expression", () => {
 
   it("tidak menghitung tindakan yang hanya diceritakan dalam skenario", () => {
     const result = analyzeSelfExpressionResponse(
-      "Menurutku teman itu sedih karena sendirian sementara yang lain bermain.",
+      "Menurutku teman yang belum diajak bermain merasa sedih karena ia belum punya teman bermain.",
       lonelyFriend,
     );
 
     assert.equal(result.hasFeelingExpression, true);
     assert.equal(result.hasOpinionExpression, true);
-    assert.equal(result.hasReason, true);
+    assert.equal(result.hasReason, false);
     assert.equal(result.hasActionChoice, false);
-    assert.equal(result.completedDimensionsCount, 2);
+    assert.equal(result.completedDimensionsCount, 1);
   });
 
   it("menghitung jawaban tindakan bentuk dasar milik siswa", () => {
     const result = analyzeSelfExpressionResponse(
-      "Mengajaknya bermain biar dia tidak sedih.",
+      "Aku akan mengajak teman yang belum diajak bermain karena ia terlihat sedih.",
       lonelyFriend,
     );
 
@@ -75,7 +75,7 @@ describe("analisis empat indikator Self-Expression", () => {
     assert.equal(result.hasActionChoice, true);
     assert.equal(result.hasReason, true);
     assert.equal(result.hasFeelingExpression, true);
-    assert.ok(result.matchedScenarioTerms.includes("teman"));
+    assert.ok(result.matchedScenarioTerms.includes("halaman"));
     assert.ok(result.matchedScenarioTerms.includes("sampah"));
   });
 
@@ -141,7 +141,7 @@ describe("analisis empat indikator Self-Expression", () => {
       queue,
     );
     const onTopic = analyzeSelfExpressionResponse(
-      "Anak baru itu bingung. Aku akan mengajaknya berkenalan karena dia butuh teman.",
+      "Siswa baru itu bingung. Aku akan mengajaknya berkenalan karena dia belum mengenal teman.",
       newStudent,
     );
 
@@ -152,14 +152,14 @@ describe("analisis empat indikator Self-Expression", () => {
     assert.equal(onTopic.hasActionChoice, true);
   });
 
-  it("tidak menaikkan relevansi hanya karena kata selesai pada jawaban lain", () => {
+  it("tidak menghitung alasan tanpa pilihan tindakan yang dilakukan siswa", () => {
     const unrelated = analyzeSelfExpressionResponse(
       "Aku sudah selesai makan karena lapar.",
       homework,
     );
 
     assert.equal(unrelated.scenarioRelevanceCount, 0);
-    assert.equal(unrelated.hasReason, true);
+    assert.equal(unrelated.hasReason, false);
   });
 });
 
@@ -185,7 +185,7 @@ describe("aturan adaptasi Self-Expression", () => {
 
   it("menaikkan kompleksitas hanya jika relevan dan tiga kelompok lengkap", () => {
     const complete = analyzeSelfExpressionResponse(
-      "Menurutku dia sedih. Aku akan mengajak teman itu bermain karena dia kesepian.",
+      "Menurutku teman yang belum diajak bermain merasa sedih. Aku akan mengajak bermain bersama karena dia sendirian.",
       lonelyFriend,
     );
     const offTopic = analyzeSelfExpressionResponse(
@@ -194,31 +194,36 @@ describe("aturan adaptasi Self-Expression", () => {
     );
 
     const increased = updateSelfExpressionProfile(
-      createDefaultSelfExpressionProfile("kelas-3-4"),
+      createDefaultSelfExpressionProfile(),
       complete,
       lonelyFriend.id,
+      "constructive",
     );
     const maintained = updateSelfExpressionProfile(
-      createDefaultSelfExpressionProfile("kelas-3-4"),
+      createDefaultSelfExpressionProfile(),
       offTopic,
       lonelyFriend.id,
+      "needs-guidance",
     );
 
     assert.equal(complete.completedDimensionsCount, 3);
-    assert.equal(increased.complexity, "complex");
+    assert.equal(increased.complexity, "medium");
     assert.equal(offTopic.scenarioRelevanceCount, 0);
-    assert.equal(maintained.complexity, "medium");
+    assert.equal(maintained.complexity, "simple");
   });
 
   it("menurunkan kompleksitas setelah dua sesi rendah berturut-turut", () => {
     const low = analyzeSelfExpressionResponse("hmm", lonelyFriend);
-    let profile = createDefaultSelfExpressionProfile("kelas-3-4");
+    let profile: SelfExpressionProfile = {
+      ...createDefaultSelfExpressionProfile(),
+      complexity: "medium",
+    };
 
-    profile = updateSelfExpressionProfile(profile, low, lonelyFriend.id);
+    profile = updateSelfExpressionProfile(profile, low, lonelyFriend.id, "incomplete");
     assert.equal(profile.complexity, "medium");
     assert.equal(profile.lowIndicatorStreak, 1);
 
-    profile = updateSelfExpressionProfile(profile, low, lonelyFriend.id);
+    profile = updateSelfExpressionProfile(profile, low, lonelyFriend.id, "incomplete");
     assert.equal(profile.complexity, "simple");
     assert.equal(profile.lowIndicatorStreak, 0);
     assert.equal(profile.sessionsCompleted, 2);
@@ -227,13 +232,16 @@ describe("aturan adaptasi Self-Expression", () => {
   it("memutus rentetan sesi rendah bila respons berikutnya tidak rendah", () => {
     const low = analyzeSelfExpressionResponse("hmm", lonelyFriend);
     const partial = analyzeSelfExpressionResponse(
-      "Menurutku teman itu sedih karena sendirian sementara yang lain bermain.",
+      "Menurutku teman yang belum diajak bermain merasa sedih. Aku akan mengajak dia bergabung.",
       lonelyFriend,
     );
-    let profile = createDefaultSelfExpressionProfile("kelas-3-4");
+    let profile: SelfExpressionProfile = {
+      ...createDefaultSelfExpressionProfile(),
+      complexity: "medium",
+    };
 
-    profile = updateSelfExpressionProfile(profile, low, lonelyFriend.id);
-    profile = updateSelfExpressionProfile(profile, partial, lonelyFriend.id);
+    profile = updateSelfExpressionProfile(profile, low, lonelyFriend.id, "incomplete");
+    profile = updateSelfExpressionProfile(profile, partial, lonelyFriend.id, "needs-guidance");
 
     assert.equal(partial.completedDimensionsCount, 2);
     assert.equal(profile.lowIndicatorStreak, 0);
@@ -243,26 +251,26 @@ describe("aturan adaptasi Self-Expression", () => {
   it("tetap di batas simple atau complex saat adaptasi melewati ujung skala", () => {
     const low = analyzeSelfExpressionResponse("hmm", lonelyFriend);
     const complete = analyzeSelfExpressionResponse(
-      "Menurutku dia sedih. Aku akan mengajak teman itu bermain karena dia kesepian.",
+      "Menurutku teman yang belum diajak bermain merasa sedih. Aku akan mengajak bermain bersama karena dia sendirian.",
       lonelyFriend,
     );
 
-    let simple = createDefaultSelfExpressionProfile("kelas-3-4");
+    let simple = createDefaultSelfExpressionProfile();
     simple = { ...simple, complexity: "simple" };
-    simple = updateSelfExpressionProfile(simple, low, lonelyFriend.id);
-    simple = updateSelfExpressionProfile(simple, low, lonelyFriend.id);
+    simple = updateSelfExpressionProfile(simple, low, lonelyFriend.id, "incomplete");
+    simple = updateSelfExpressionProfile(simple, low, lonelyFriend.id, "incomplete");
     assert.equal(simple.complexity, "simple");
 
-    let complex = createDefaultSelfExpressionProfile("kelas-3-4");
+    let complex = createDefaultSelfExpressionProfile();
     complex = { ...complex, complexity: "complex" };
-    complex = updateSelfExpressionProfile(complex, complete, lonelyFriend.id);
+    complex = updateSelfExpressionProfile(complex, complete, lonelyFriend.id, "constructive");
     assert.equal(complex.complexity, "complex");
   });
 
   it("menampilkan bantuan setelah 90 detik hanya jika respons belum lengkap", () => {
     const shortAnswer = "aku sedih";
     const complete =
-      "Menurutku dia sedih. Aku akan mengajak teman itu bermain karena dia kesepian.";
+      "Menurutku teman yang belum diajak bermain merasa sedih. Aku akan mengajak bermain bersama karena dia sendirian.";
 
     assert.equal(
       shouldShowSelfExpressionHelp(89, shortAnswer, lonelyFriend),
@@ -278,16 +286,16 @@ describe("aturan adaptasi Self-Expression", () => {
     );
   });
 
-  it("memilih skenario sesuai kelompok usia dan kompleksitas profil", () => {
-    const profile = createDefaultSelfExpressionProfile("kelas-5-6");
+  it("memulai dari skenario sederhana tanpa memfilter kelas sumber", () => {
+    const profile = createDefaultSelfExpressionProfile();
     const selected = chooseSelfExpressionScenario(
       SELF_EXPRESSION_SCENARIOS,
       profile,
     );
 
     assert.ok(selected);
-    assert.equal(selected?.ageBand, "kelas-5-6");
-    assert.equal(selected?.complexity, "medium");
+    assert.equal(profile.complexity, "simple");
+    assert.equal(selected?.complexity, "simple");
     assert.equal(
       chooseSelfExpressionScenario([], profile),
       null,

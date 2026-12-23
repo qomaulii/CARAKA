@@ -2,14 +2,17 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import SiteHeader from "@/components/SiteHeader";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import {
   getAdaptiveLearningRecommendation,
   saveActivityHistory,
 } from "@/lib/activityStorage";
-import { useStudentProfile } from "@/components/StudentProfileProvider"; // PERUBAHAN: bank soal mengikuti kelas profil siswa.
-import { getKnowledgeLevelStorageKey } from "@/lib/userScopedStorage";
+import { useStudentProfile } from "@/components/StudentProfileProvider";
+import { getDevelopmentLevel } from "@/lib/developmentLevel";
+import {
+  getKnowledgeLevelStorageKey,
+  getLegacyKnowledgeLevelStorageKeys,
+} from "@/lib/userScopedStorage";
 import {
   computeKnowledgeDifficultyChange,
   syncLearningSession,
@@ -19,6 +22,7 @@ import {
   SESSION_SIZE,
   evaluateNextLearningLevel,
   getQuestionPool,
+  selectInitialSessionQuestions,
   selectSessionQuestions,
   type BankQuestion,
   type CategoryFilter,
@@ -55,12 +59,48 @@ interface CategoryResult {
   percentage: number;
 }
 
+const KNOWLEDGE_LEVEL_EVENT = "caraka:knowledge-level-change";
+
+function readSavedLearningLevel(
+  category: CategoryFilter,
+  userId: string,
+): Difficulty | null {
+  const validLevels: Difficulty[] = ["Mudah", "Sedang", "Menantang"];
+
+  try {
+    const currentKey = getKnowledgeLevelStorageKey(category, userId);
+    const currentValue = window.localStorage.getItem(currentKey);
+
+    if (validLevels.includes(currentValue as Difficulty)) {
+      return currentValue as Difficulty;
+    }
+
+    // Pertahankan progres lama dari key yang masih menyertakan metadata kelas.
+    const legacyValues = getLegacyKnowledgeLevelStorageKeys(category, userId)
+      .map((key) => window.localStorage.getItem(key))
+      .filter((value): value is Difficulty =>
+        validLevels.includes(value as Difficulty),
+      );
+
+    const rank: Record<Difficulty, number> = {
+      Mudah: 1,
+      Sedang: 2,
+      Menantang: 3,
+    };
+
+    return legacyValues.sort((a, b) => rank[b] - rank[a])[0] ?? null;
+  } catch (error) {
+    console.error("Gagal membaca progres Knowledge:", error);
+    return null;
+  }
+}
+
 // ============================================================
 // 5. KOMPONEN KNOWLEDGE PLAYER
 // ============================================================
 
 export default function KnowledgePlayer() {
-  const { grade, userId } = useStudentProfile(); // PERUBAHAN: ambil kelas dan identitas akun yang sudah terautentikasi.
+  const { userId } = useStudentProfile();
   const [category, setCategory] = useState<CategoryFilter>("ALL");
 
   const [phase, setPhase] = useState<QuizPhase>("setup");
@@ -94,12 +134,45 @@ export default function KnowledgePlayer() {
   const [quizStartedAt, setQuizStartedAt] = useState<number | null>(null);
   const [initialLearningLevel, setInitialLearningLevel] =
     useState<Difficulty | null>(null);
-  
-  // PERBAIKAN: Jumlah soal dihitung berdasarkan kategori pilihan.
-  const availableQuestions = useMemo(
-    () => getQuestionPool(category, grade).length,
-    [category, grade],
+  // PERUBAHAN: React berlangganan perubahan localStorage tanpa setState di dalam useEffect.
+  const subscribeLearningLevel = useCallback(
+    (onChange: () => void) => {
+      const currentKey = getKnowledgeLevelStorageKey(category, userId);
+      const legacyKeys = getLegacyKnowledgeLevelStorageKeys(category, userId);
+
+      const handleStorage = (event: StorageEvent) => {
+        if (
+          event.key === null ||
+          event.key === currentKey ||
+          legacyKeys.includes(event.key)
+        ) {
+          onChange();
+        }
+      };
+
+      window.addEventListener("storage", handleStorage);
+      window.addEventListener(KNOWLEDGE_LEVEL_EVENT, onChange);
+
+      return () => {
+        window.removeEventListener("storage", handleStorage);
+        window.removeEventListener(KNOWLEDGE_LEVEL_EVENT, onChange);
+      };
+    },
+    [category, userId],
   );
+
+  const getLearningLevelSnapshot = useCallback(
+    () => readSavedLearningLevel(category, userId),
+    [category, userId],
+  );
+
+  const savedLearningLevel = useSyncExternalStore(
+    subscribeLearningLevel,
+    getLearningLevelSnapshot,
+    () => null,
+  );
+  
+  // PERUBAHAN: Semua sesi memakai seluruh bank soal yang valid, tanpa pembatasan metadata kelas.
 
   // ==========================================================
   // 6. MEMULAI KUIS
@@ -109,8 +182,8 @@ function startQuiz() {
   setSetupError("");
   setHistorySaveWarning(false);
 
-  // PERBAIKAN: Ambil soal berdasarkan kategori pilihan siswa.
-  const pool = getQuestionPool(category, grade);
+  // PERUBAHAN: Seluruh bank soal tersedia sejak sesi pertama; level hanya mengatur komposisi kesulitan.
+  const pool = getQuestionPool(category);
 
   if (pool.length === 0) {
     setSetupError(
@@ -119,32 +192,17 @@ function startQuiz() {
     return;
   }
 
-  // PERBAIKAN: Baca tingkat belajar yang tersimpan dari sesi sebelumnya.
-  let savedLevel: Difficulty | null = null;
+  // Tingkat adaptasi dibaca dari state yang telah dimigrasikan ke key per akun.
+  const savedLevel = savedLearningLevel;
 
-  try {
-    const storedLevel = localStorage.getItem(
-      getKnowledgeLevelStorageKey(category, userId, grade),
-    );
-
-    if (
-      storedLevel === "Mudah" ||
-      storedLevel === "Sedang" ||
-      storedLevel === "Menantang"
-    ) {
-      savedLevel = storedLevel;
-    }
-  } catch (error) {
-    console.error("Gagal membaca tingkat belajar:", error);
-  }
-
-  // PERBAIKAN: Pilih soal berdasarkan tingkat belajar sebelumnya.
-  // Jika belum ada data, sistem menggunakan komposisi asesmen awal.
-  const sessionQuestions = selectSessionQuestions(
-    pool,
-    Math.min(SESSION_SIZE, pool.length),
-    savedLevel,
-  );
+  // Jika belum ada data, sistem menggunakan komposisi asesmen awal yang sederhana.
+  const sessionQuestions = savedLevel
+    ? selectSessionQuestions(
+        pool,
+        Math.min(SESSION_SIZE, pool.length),
+        savedLevel,
+      )
+    : selectInitialSessionQuestions(category);
 
   if (sessionQuestions.length === 0) {
     setSetupError("Soal belum dapat dimuat. Silakan coba kembali.");
@@ -281,13 +339,15 @@ function startQuiz() {
       // Gunakan fungsi evaluasi dari lib/knowledge agar aturan adaptif terpusat.
       const nextLearningLevel = evaluateNextLearningLevel(answers);
 
-      // PERBAIKAN: Simpan tingkat belajar secara internal per kategori, akun, dan kelas.
+      // Simpan tingkat belajar secara internal per akun dan kategori.
       // Hasil klasifikasi tidak ditampilkan kepada siswa.
       try {
         localStorage.setItem(
-          getKnowledgeLevelStorageKey(category, userId, grade),
+          getKnowledgeLevelStorageKey(category, userId),
           nextLearningLevel,
         );
+        // PERUBAHAN: beri tahu useSyncExternalStore bahwa progres adaptasi berubah.
+        window.dispatchEvent(new Event(KNOWLEDGE_LEVEL_EVENT));
       } catch (error) {
         console.error("Gagal menyimpan tingkat belajar:", error);
       }
@@ -319,7 +379,7 @@ function startQuiz() {
         activity: "knowledge",
         completedAt,
         totalItems: answers.length,
-        grade, // PERUBAHAN: simpan kelas agar analisis riwayat sesuai profil.
+        // Kelas tidak lagi menjadi atribut riwayat siswa.
         score: finalScore,
         correctCount: finalCorrectCount,
         category: categoryName,
@@ -370,7 +430,6 @@ function startQuiz() {
       const sessionStrongest = sortedCategories[sortedCategories.length - 1] ?? null;
 
       const multiSessionRec = getAdaptiveLearningRecommendation(
-        grade,
         category === "ALL" ? undefined : categoryName,
         userId,
       );
@@ -384,7 +443,6 @@ function startQuiz() {
         {
           clientSessionId,
           activityType: "knowledge",
-          grade,
           completedAt,
           durationSeconds,
           category: categoryName,
@@ -491,6 +549,8 @@ function startQuiz() {
     answers.length > 0
       ? Math.round((correctCount / answers.length) * 100)
       : 0;
+  // PERUBAHAN: angka disimpan untuk laporan, sedangkan siswa melihat tingkat perkembangan.
+  const development = getDevelopmentLevel(score);
 
   // PERBAIKAN: Hasil setiap kategori dihitung terpisah.
   const categoryResults: CategoryResult[] = CATEGORY_OPTIONS.flatMap(
@@ -525,20 +585,6 @@ function startQuiz() {
     (a, b) => a.percentage - b.percentage,
   )[0];
 
-  // PERBAIKAN: Menentukan kategori dengan persentase tertinggi.
-  const strongestCategory = [...categoryResults].sort(
-    (a, b) => b.percentage - a.percentage,
-  )[0];
-
-// PERBAIKAN: Kalimat apresiasi menyesuaikan hasil kategori terbaik.
-const resultPraise = !strongestCategory
-  ? "Good job! Teruslah menjelajahi hal-hal baru."
-  : strongestCategory.percentage >= 80
-    ? `Wah, kamu makin jago di ${strongestCategory.name}! Siap menjelajahi tantangan berikutnya?`
-    : strongestCategory.percentage >= 60
-      ? `Good job! Pemahamanmu di ${strongestCategory.name} terus berkembang. Yuk, lanjut eksplorasi!`
-      : "Good job sudah berusaha! Masih banyak hal menarik untuk dipelajari. Yuk, coba lagi!";
-
   // Progres berdasarkan jumlah jawaban yang sudah diperiksa.
   const progress =
     sessionTotal > 0
@@ -550,28 +596,22 @@ const resultPraise = !strongestCategory
   // ==========================================================
 
   return (
-    <main className="min-h-screen bg-[#F7FAFB]">
-      <SiteHeader />
+    <main className="student-game-page min-h-[calc(100vh-60px)] bg-transparent">
 
-      <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
+      <section className="mx-auto max-w-[1240px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Link
-            href="/aktivitas"
+            href="/dashboard/aktivitas"
             className="inline-flex items-center gap-2 text-sm font-medium text-[#4E6B75] transition hover:text-[#0C3846]"
           >
             <i className="bi bi-arrow-left" aria-hidden="true" />
             Kembali ke aktivitas
           </Link>
 
-          <div className="flex items-center gap-3 rounded-lg border border-[#D5E4E9] bg-white px-4 py-2">
-            <span className="text-xs font-semibold text-[#0C3846]">Materi untuk Kelas {grade}</span>
-            <Link href="/profil?next=/aktivitas/knowledge" className="text-xs font-semibold text-[#2A7387] hover:underline">
-              Ubah profil
-            </Link>
-          </div>
+
         </div>
 
-        <div className="mt-6 rounded-xl border border-[#D5E4E9] bg-white p-6 sm:p-9">
+        <div className="mt-4 rounded-2xl border border-white/90 bg-white/82 p-5 shadow-[0_12px_34px_rgba(12,56,70,0.055)] backdrop-blur-xl sm:p-6">
 
           {/* HEADER AKTIVITAS */}
           <div className="flex flex-col gap-4 border-b border-[#EBF4F7] pb-6 md:flex-row md:items-center md:justify-between">
@@ -606,8 +646,8 @@ const resultPraise = !strongestCategory
           ================================================== */}
 
           {phase === "setup" && (
-            <div className="mt-8 grid gap-6 lg:grid-cols-12">
-              <div className="rounded-xl border border-[#D5E4E9] bg-[#F7FAFB] p-5 sm:p-6 lg:col-span-7">
+            <div className="mt-8 grid gap-6">
+              <div className="rounded-xl border border-white/80 bg-white/65 p-5 shadow-[0_12px_34px_rgba(12,56,70,0.05)] backdrop-blur-xl sm:p-6">
                 <h2 className="text-lg font-bold text-[#0C3846]">
                   Siapkan aktivitasmu
                 </h2>
@@ -639,8 +679,8 @@ const resultPraise = !strongestCategory
                   </select>
 
                   <p className="mt-2 text-xs leading-5 text-[#4E6B75]">
-                    Pilih topik yang paling ingin kamu pelajari. Tingkat soal
-                    disusun dari beberapa tingkat kesulitan.
+                    Sesi pertama dimulai dari materi dasar. Setelah kamu menjawab,
+                    CARAKA menyesuaikan tantangan berikutnya berdasarkan hasilmu.
                   </p>
                 </div>
 
@@ -656,7 +696,7 @@ const resultPraise = !strongestCategory
 
                   <ul className="mt-3 space-y-2 text-sm leading-6 text-[#4E6B75]">
                     <li>
-                      • Setiap sesi berisi maksimal 10 pertanyaan.
+                      • Jawab pertanyaan satu per satu sesuai pemahamanmu.
                     </li>
                     <li>
                       • Pilih satu jawaban yang paling tepat.
@@ -671,71 +711,14 @@ const resultPraise = !strongestCategory
                 </div>
               </div>
 
-              <div className="flex flex-col justify-between rounded-xl border border-[#D5E4E9] bg-[#EBF4F7] p-5 sm:p-6 lg:col-span-5">
-                <div>
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-semibold tracking-wider text-[#2A7387] uppercase">
-                        Kesiapan Sesi
-                      </p>
-                      <p className="mt-2 text-2xl font-bold text-[#0C3846] tabular-nums">
-                        {availableQuestions} soal tersedia
-                      </p>
-
-                      <p className="mt-1 text-sm text-[#4E6B75]">
-                        {category === "ALL"
-                          ? "Semua kategori"
-                          : CATEGORY_OPTIONS.find(
-                              (item) => item.key === category,
-                            )?.name}
-                      </p>
-                    </div>
-
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white">
-                      <i
-                        className="bi bi-journal-check text-xl text-[#2A7387]"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </div>
-
-                  {availableQuestions > 0 && (
-                    <p className="mt-4 border-t border-[#D5E4E9] pt-4 text-sm text-[#0C3846]">
-                      Sesi ini akan menggunakan{" "}
-                      <span className="font-bold tabular-nums">
-                        {Math.min(SESSION_SIZE, availableQuestions)}
-                      </span>{" "}
-                      pertanyaan.
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <button
-                    type="button"
-                    onClick={startQuiz}
-                    disabled={availableQuestions === 0}
-                    className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#0C3846] px-6 font-semibold text-white transition hover:bg-[#1A5568] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {availableQuestions === 0
-                      ? "Soal belum tersedia"
-                      : "Mulai kuis"}
-
-                    <i
-                      className="bi bi-arrow-right"
-                      aria-hidden="true"
-                    />
+              <div className="rounded-2xl border border-white/80 bg-gradient-to-br from-[#EAF5F5] via-white/80 to-[#FFF6E5] p-5 shadow-[0_12px_34px_rgba(12,56,70,0.06)] backdrop-blur-xl sm:p-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="max-w-2xl text-sm leading-6 text-[#496C77]">Pilih topik yang ingin kamu jelajahi, baca petunjuknya, lalu mulai menjawab dengan tenang. CARAKA akan menyesuaikan tantangan berikutnya berdasarkan hasil belajarmu.</p>
+                  <button type="button" onClick={startQuiz} className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0C3846] px-7 text-sm font-bold text-white shadow-lg shadow-[#0C3846]/15 transition hover:-translate-y-0.5 hover:bg-[#2A7387]">
+                    Mulai kuis <i className="bi bi-arrow-right" aria-hidden="true" />
                   </button>
-
-                  {setupError && (
-                    <p
-                      role="alert"
-                      className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700"
-                    >
-                      {setupError}
-                    </p>
-                  )}
                 </div>
+                {setupError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-700">{setupError}</p>}
               </div>
             </div>
           )}
@@ -1024,16 +1007,16 @@ const resultPraise = !strongestCategory
                   SESI KNOWLEDGE SELESAI
                 </p>
 
-                <h2 className="mt-3 text-5xl font-extrabold text-[#0C3846] sm:text-6xl">
-                  {score}%
+                <h2 className="mt-3 text-3xl font-extrabold text-[#0C3846] sm:text-4xl">
+                  {development.label}
                 </h2>
 
-                <h3 className="mt-4 text-xl font-bold text-[#0C3846]">
-                  Good job!
+                <h3 className="mt-3 text-lg font-bold text-[#0C3846]">
+                  Perjalanan belajarmu terus berkembang
                 </h3>
 
                 <p className="mx-auto mt-2 max-w-xl text-base leading-7 text-[#65828B] sm:text-lg">
-                  {resultPraise}
+                  {development.description}
                 </p>
               </div>
 
@@ -1062,7 +1045,7 @@ const resultPraise = !strongestCategory
                       const categoryIcon: Record<CategoryKey, string> = {
                         UMUM: "bi-globe2",
                         SAINS: "bi-flask",
-                        SEJARAH: "bi-landmark",
+                        SEJARAH: "bi-clock-history",
                         NUMERASI: "bi-calculator",
                         LITERASI: "bi-book",
                       };
@@ -1109,8 +1092,8 @@ const resultPraise = !strongestCategory
                               </p>
                             </div>
 
-                            <span className="text-xl font-extrabold text-[#0C3846]">
-                              {item.percentage}%
+                            <span className="text-xs font-bold text-[#0C3846]">
+                              {getDevelopmentLevel(item.percentage).label}
                             </span>
                           </div>
 
@@ -1174,6 +1157,38 @@ const resultPraise = !strongestCategory
               </div>
 
 
+              {/* PERUBAHAN: siswa dapat meninjau jawaban benar, keliru, dan penjelasannya. */}
+              <details className="mt-6 overflow-hidden rounded-2xl border border-[#DCEBF0] bg-white/85 shadow-[0_12px_34px_rgba(12,56,70,0.05)] backdrop-blur-xl">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-left text-sm font-bold text-[#0C3846] [&::-webkit-details-marker]:hidden">
+                  <span>Lihat pembahasan jawabanmu ({answers.length} soal)</span>
+                  <i className="bi bi-chevron-down text-[#65828B]" aria-hidden="true" />
+                </summary>
+                <div className="divide-y divide-[#EAF1F3] border-t border-[#EAF1F3]">
+                  {answers.map((answer, index) => (
+                    <article key={`${answer.questionId}-${index}`} className="p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#2A7387]">Soal {index + 1} · {answer.category}</p>
+                        <span className={`rounded-full px-3 py-1 text-xs font-bold ${answer.isCorrect ? "bg-[#EAF5F0] text-[#286447]" : "bg-[#FFF3E8] text-[#9A6427]"}`}>
+                          {answer.isCorrect ? "Jawaban tepat" : "Perlu dipelajari"}
+                        </span>
+                      </div>
+                      <h3 className="mt-2 text-sm font-semibold leading-6 text-[#0C3846]">{answer.question}</h3>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl bg-[#F7FBFC] p-3">
+                          <p className="text-[11px] font-bold text-[#65828B]">Jawabanmu</p>
+                          <p className="mt-1 text-sm leading-6 text-[#365965]">{answer.selectedText || "Belum ada jawaban."}</p>
+                        </div>
+                        <div className="rounded-xl bg-[#F0F8F4] p-3">
+                          <p className="text-[11px] font-bold text-[#286447]">Jawaban yang tepat</p>
+                          <p className="mt-1 text-sm leading-6 text-[#365965]">{answer.correctText}</p>
+                        </div>
+                      </div>
+                      <p className="mt-3 text-sm leading-6 text-[#65828B]">{answer.explanation}</p>
+                    </article>
+                  ))}
+                </div>
+              </details>
+
               {/* TOMBOL AKHIR */}
               <div className="mt-7 flex flex-wrap justify-center gap-3">
                 <button
@@ -1185,7 +1200,7 @@ const resultPraise = !strongestCategory
                 </button>
 
                 <Link
-                  href="/aktivitas"
+                  href="/dashboard/aktivitas"
                   className="rounded-xl border border-[#DCEBF0] bg-white px-6 py-3 text-sm font-semibold text-[#0C3846] transition hover:border-[#9FD3E3]"
                 >
                   Pilih aktivitas lain

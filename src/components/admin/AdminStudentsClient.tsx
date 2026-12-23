@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { formatActivityLabel } from "@/lib/admin/analytics";
-import type { AdminDataset, GradeFilter } from "@/lib/admin/types";
+import type { AdminDataset } from "@/lib/admin/types";
 import { AdminEmptyState, AdminErrorBanner } from "@/components/admin/AdminStateViews";
 
 export default function AdminStudentsClient({
@@ -12,7 +12,6 @@ export default function AdminStudentsClient({
   dataset: AdminDataset;
 }) {
   const [search, setSearch] = useState("");
-  const [gradeFilter, setGradeFilter] = useState<GradeFilter>("all");
 
   const sessionStatsByUser = useMemo(() => {
     const map = new Map<
@@ -52,9 +51,6 @@ export default function AdminStudentsClient({
     const query = search.trim().toLowerCase();
 
     return dataset.students.filter((student) => {
-      if (gradeFilter !== "all" && student.grade !== gradeFilter) {
-        return false;
-      }
       if (!query) return true;
 
       return (
@@ -63,7 +59,7 @@ export default function AdminStudentsClient({
         (student.email ?? "").toLowerCase().includes(query)
       );
     });
-  }, [dataset.students, gradeFilter, search]);
+  }, [dataset.students, search]);
 
   return (
     <div className="space-y-6">
@@ -104,32 +100,6 @@ export default function AdminStudentsClient({
           />
         </div>
 
-        <div className="flex items-center gap-2">
-          <label
-            htmlFor="student-grade-filter"
-            className="text-xs font-semibold text-[#65828B]"
-          >
-            Filter kelas:
-          </label>
-          <select
-            id="student-grade-filter"
-            value={String(gradeFilter)}
-            onChange={(event) => {
-              const val = event.target.value;
-              setGradeFilter(
-                val === "all" ? "all" : (Number(val) as 3 | 4 | 5 | 6),
-              );
-            }}
-            className="min-h-11 rounded-xl border border-[#DCEBF0] bg-[#F7FBFC] px-3 py-2 text-sm font-semibold text-[#0C3846] outline-none focus:border-[#2A7387]"
-          >
-            <option value="all">Semua kelas</option>
-            {[3, 4, 5, 6].map((gradeValue) => (
-              <option key={gradeValue} value={gradeValue}>
-                Kelas {gradeValue}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
       {filteredStudents.length === 0 ? (
@@ -139,7 +109,7 @@ export default function AdminStudentsClient({
           description={
             dataset.students.length === 0
               ? "Belum ada akun siswa yang terdaftar pada database."
-              : "Coba ubah kata kunci pencarian atau pilih filter kelas lain."
+              : "Coba gunakan kata kunci pencarian yang berbeda."
           }
         />
       ) : (
@@ -152,7 +122,6 @@ export default function AdminStudentsClient({
                   <tr>
                     <th className="px-5 py-3.5">ID Siswa</th>
                     <th className="px-5 py-3.5">Nama Siswa</th>
-                    <th className="px-5 py-3.5">Kelas</th>
                     <th className="px-5 py-3.5">Email Akun</th>
                     <th className="px-5 py-3.5">Terdaftar</th>
                     <th className="px-5 py-3.5">Aktivitas Terakhir</th>
@@ -171,17 +140,6 @@ export default function AdminStudentsClient({
                         </td>
                         <td className="px-5 py-4 font-bold text-[#0C3846]">
                           {student.full_name}
-                        </td>
-                        <td className="px-5 py-4">
-                          {student.grade !== null ? (
-                            <span className="rounded-full bg-[#E4F4F8] px-3 py-1 text-xs font-semibold text-[#2A7387]">
-                              Kelas {student.grade}
-                            </span>
-                          ) : (
-                            <span className="rounded-full bg-[#FFF8E8] px-3 py-1 text-xs font-semibold text-[#76551B]">
-                              Belum diisi
-                            </span>
-                          )}
                         </td>
                         <td className="px-5 py-4 text-xs text-[#496C77]">
                           {student.email ?? "Tidak tersedia"}
@@ -249,15 +207,6 @@ export default function AdminStudentsClient({
                         ID: {student.id.slice(0, 8)}…
                       </p>
                     </div>
-                    {student.grade !== null ? (
-                      <span className="rounded-full bg-[#E4F4F8] px-3 py-1 text-xs font-semibold text-[#2A7387]">
-                        Kelas {student.grade}
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-[#FFF8E8] px-3 py-1 text-xs font-semibold text-[#76551B]">
-                        Belum diisi
-                      </span>
-                    )}
                   </div>
 
                   <dl className="mt-3 space-y-1.5 text-xs text-[#65828B]">

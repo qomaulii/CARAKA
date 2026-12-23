@@ -1,5 +1,5 @@
 
-import scenarioBank from "@/data/selfExpressionScenarios.json";
+import scenarioBank from "./selfExpressionScenarios.json";
 
 import type {
   SelfExpressionComplexity,
@@ -7,7 +7,7 @@ import type {
   SelfExpressionScenario,
   SelfExpressionScenarioAgeBand,
   SelfExpressionVisualCategory,
-} from "@/lib/selfExpressionTypes";
+} from "../lib/selfExpressionTypes";
 
 // Struktur mentah yang digunakan dalam berkas JSON.
 interface RawScenarioSeed {
@@ -24,7 +24,7 @@ interface RawScenarioSeed {
   safeAlternative: string;
 }
 
-// Target bank: 50 skenario untuk setiap kelas.
+// Target bank: 50 skenario per metadata jenjang sumber pada bank konten.
 const EXPECTED_DISTRIBUTION: Record<
   SelfExpressionGrade,
   Record<SelfExpressionComplexity, number>
@@ -129,7 +129,7 @@ function validateScenarioBank(scenarios: RawScenarioSeed[]): void {
     }
   }
 
-  // Memastikan setiap kelas memiliki 50 skenario dengan distribusi 15/20/15.
+  // Audit metadata sumber memastikan distribusi kompleksitas konten tetap konsisten.
   for (const grade of [3, 4, 5, 6] as const) {
     const gradeScenarios = scenarios.filter(
       (scenario) => scenario.grade === grade,
@@ -161,7 +161,7 @@ function validateScenarioBank(scenarios: RawScenarioSeed[]): void {
   }
 }
 
-// Konversi kelas menjadi kelompok usia skenario.
+// Konversi metadata sumber menjadi kelompok konten untuk kompatibilitas.
 function getAgeBandFromGrade(
   grade: SelfExpressionGrade,
 ): SelfExpressionScenarioAgeBand {
@@ -213,10 +213,3 @@ validateScenarioBank(rawScenarios);
 // Skenario aktif hanya berasal dari JSON, tanpa penggabungan data legacy.
 export const SELF_EXPRESSION_SCENARIOS: SelfExpressionScenario[] =
   rawScenarios.map(buildScenario);
-
-// Fungsi ini tetap diekspor agar kompatibel dengan pemanggil yang sudah ada.
-export function getSelfExpressionAgeBand(
-  grade: SelfExpressionGrade,
-): SelfExpressionScenarioAgeBand {
-  return getAgeBandFromGrade(grade);
-}

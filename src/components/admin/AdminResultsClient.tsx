@@ -7,7 +7,7 @@ import {
   computeSelfExpressionMetrics,
   filterSessions,
 } from "@/lib/admin/analytics";
-import type { AdminDataset, GradeFilter, PeriodFilter } from "@/lib/admin/types";
+import type { AdminDataset, PeriodFilter } from "@/lib/admin/types";
 import AdminFilterBar from "@/components/admin/AdminFilterBar";
 import { AdminEmptyState, AdminErrorBanner } from "@/components/admin/AdminStateViews";
 
@@ -19,11 +19,10 @@ export default function AdminResultsClient({
   serverNowMs: number;
 }) {
   const [period, setPeriod] = useState<PeriodFilter>("all");
-  const [grade, setGrade] = useState<GradeFilter>("all");
 
   const filteredSessions = useMemo(
-    () => filterSessions(dataset.sessions, period, grade, serverNowMs),
-    [dataset.sessions, period, grade, serverNowMs],
+    () => filterSessions(dataset.sessions, period, serverNowMs),
+    [dataset.sessions, period, serverNowMs],
   );
 
   const knowledge = useMemo(
@@ -55,12 +54,7 @@ export default function AdminResultsClient({
           </p>
         </div>
 
-        <AdminFilterBar
-          period={period}
-          grade={grade}
-          onPeriodChange={setPeriod}
-          onGradeChange={setGrade}
-        />
+        <AdminFilterBar period={period} onPeriodChange={setPeriod} />
       </div>
 
       {dataset.sessionsError && (
@@ -71,7 +65,7 @@ export default function AdminResultsClient({
         <AdminEmptyState
           icon="bi-journal-check"
           title="Belum ada hasil pembelajaran"
-          description="Belum ditemukan sesi selesai pada periode atau kelas yang dipilih."
+          description="Belum ditemukan sesi selesai pada periode yang dipilih."
         />
       ) : (
         <div className="space-y-6">

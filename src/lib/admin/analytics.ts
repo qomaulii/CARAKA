@@ -2,12 +2,9 @@ import type {
   AdminLearningSessionRow,
   AdminStudentRow,
   DifficultyChange,
-  GradeFilter,
   PeriodFilter,
-  StudentGrade,
 } from "@/lib/admin/types";
 
-const GRADES: StudentGrade[] = [3, 4, 5, 6];
 const ACTIVE_WINDOW_DAYS = 30;
 
 export function getPeriodDays(period: PeriodFilter): number | null {
@@ -20,7 +17,6 @@ export function getPeriodDays(period: PeriodFilter): number | null {
 export function filterSessions(
   sessions: AdminLearningSessionRow[],
   period: PeriodFilter,
-  grade: GradeFilter,
   referenceNowMs: number = Date.now(),
 ): AdminLearningSessionRow[] {
   const days = getPeriodDays(period);
@@ -28,10 +24,6 @@ export function filterSessions(
     days !== null ? referenceNowMs - days * 24 * 60 * 60 * 1000 : null;
 
   return sessions.filter((session) => {
-    if (grade !== "all" && session.grade !== grade) {
-      return false;
-    }
-
     if (cutoffMs !== null) {
       const completedMs = new Date(session.completed_at).getTime();
       if (Number.isNaN(completedMs) || completedMs < cutoffMs) {
@@ -60,23 +52,10 @@ export function computeUserSummary(
     }
   }
 
-  const gradeDistribution = GRADES.map((grade) => {
-    const count = students.filter((student) => student.grade === grade).length;
-    const percentage =
-      students.length > 0 ? Math.round((count / students.length) * 100) : 0;
-    return { grade, count, percentage };
-  });
-
-  const unassignedGradeCount = students.filter(
-    (student) => student.grade === null,
-  ).length;
-
   return {
     totalStudents: students.length,
     activeUsers30d: activeUserIds.size,
     totalSessions: sessions.length,
-    gradeDistribution,
-    unassignedGradeCount,
   };
 }
 
@@ -386,7 +365,6 @@ export function computeAdaptationSummary(sessions: AdminLearningSessionRow[]) {
     id: string;
     userId: string;
     activityType: AdminLearningSessionRow["activity_type"];
-    grade: StudentGrade;
     completedAt: string;
     difficultyBefore: string | null;
     difficultyAfter: string | null;
@@ -427,7 +405,6 @@ export function computeAdaptationSummary(sessions: AdminLearningSessionRow[]) {
         id: session.id,
         userId: session.user_id,
         activityType: session.activity_type,
-        grade: session.grade,
         completedAt: session.completed_at,
         difficultyBefore: session.difficulty_before,
         difficultyAfter: session.difficulty_after,

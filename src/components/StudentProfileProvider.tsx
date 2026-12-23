@@ -2,12 +2,9 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 
-export type StudentGrade = 3 | 4 | 5 | 6;
-
 export interface StudentProfileContextValue {
   userId: string;
   fullName: string;
-  grade: StudentGrade;
 }
 
 const StudentProfileContext = createContext<StudentProfileContextValue | null>(null);

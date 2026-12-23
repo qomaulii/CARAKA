@@ -82,7 +82,7 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-5">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <p className="text-xs text-[#65828B]">
         <span className="font-bold text-red-600" aria-hidden="true">
           *
@@ -115,7 +115,7 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
           aria-required="true"
           aria-invalid={Boolean(fieldErrors.email)}
           aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
-          className={`min-h-12 w-full rounded-xl border bg-white px-4 text-sm text-[#173B46] outline-none focus:ring-2 ${
+          className={`min-h-12 w-full rounded-xl border bg-white/85 px-4 text-sm text-[#173B46] shadow-[inset_0_1px_2px_rgba(12,56,70,0.04)] outline-none backdrop-blur-sm transition focus:ring-2 ${
             fieldErrors.email
               ? "border-red-400 focus:border-red-500 focus:ring-red-100"
               : "border-[#DCEBF0] focus:border-[#2A7387] focus:ring-[#E4F4F8]"
@@ -160,7 +160,7 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
           aria-describedby={
             fieldErrors.password ? "login-password-error" : undefined
           }
-          className={`min-h-12 w-full rounded-xl border bg-white px-4 text-sm text-[#173B46] outline-none focus:ring-2 ${
+          className={`min-h-12 w-full rounded-xl border bg-white/85 px-4 text-sm text-[#173B46] shadow-[inset_0_1px_2px_rgba(12,56,70,0.04)] outline-none backdrop-blur-sm transition focus:ring-2 ${
             fieldErrors.password
               ? "border-red-400 focus:border-red-500 focus:ring-red-100"
               : "border-[#DCEBF0] focus:border-[#2A7387] focus:ring-[#E4F4F8]"
@@ -191,7 +191,7 @@ export default function LoginForm({ nextPath }: { nextPath: string }) {
       {errorMessage && (
         <p
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-700"
+          className="rounded-xl border border-red-200 bg-red-50/90 p-3 text-sm leading-5 text-red-700"
         >
           {errorMessage}
         </p>

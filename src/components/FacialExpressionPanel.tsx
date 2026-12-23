@@ -49,19 +49,12 @@ export default function FacialExpressionPanel({
   if (!enabled) return null;
 
   return (
-    <section
-      className="mt-4 rounded-2xl border border-[#DCEBF0] bg-white p-4 sm:p-5"
-      aria-live="polite"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-[#0C3846]">
-          Analisis ekspresi visual
-        </h3>
-
-        <span className="rounded-full bg-[#F1F7F9] px-3 py-1 text-[10px] font-semibold text-[#65828B]">
-          {completed ? "Sesi selesai" : "Fitur opsional"}
-        </span>
-      </div>
+    <details className="mt-4 rounded-2xl border border-[#DCEBF0] bg-white/80 p-4 shadow-[0_12px_34px_rgba(12,56,70,0.05)] backdrop-blur-xl sm:p-5">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold text-[#0C3846] [&::-webkit-details-marker]:hidden">
+        <span>Hasil analisis kamera</span>
+        <i className="bi bi-chevron-down text-[#65828B]" aria-hidden="true" />
+      </summary>
+      <div aria-live="polite">
 
       {error && (
         <p
@@ -131,6 +124,7 @@ export default function FacialExpressionPanel({
         psikologis dan tidak digunakan untuk menentukan nilai maupun
         kompleksitas pembelajaran.
       </p>
-    </section>
+      </div>
+    </details>
   );
 }

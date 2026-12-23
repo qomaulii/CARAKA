@@ -49,16 +49,7 @@ export default function AdminStudentDetailClient({
       <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            {student.grade !== null ? (
-              <span className="rounded-full bg-[#E4F4F8] px-3 py-1 text-xs font-bold text-[#2A7387]">
-                Kelas {student.grade}
-              </span>
-            ) : (
-              <span className="rounded-full bg-[#FFF8E8] px-3 py-1 text-xs font-bold text-[#76551B]">
-                Kelas belum diisi
-              </span>
-            )}
-            <h1 className="mt-3 text-2xl font-bold text-[#0C3846]">
+            <h1 className="text-2xl font-bold text-[#0C3846]">
               {student.full_name}
             </h1>
             <p className="mt-1 font-mono text-xs text-[#65828B]">

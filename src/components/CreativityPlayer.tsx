@@ -2,17 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import SiteHeader from "@/components/SiteHeader";
-import { CREATIVITY_SCENES, getAgeBand } from "@/data/creativityScenes";
+import { CREATIVITY_SCENES } from "@/data/creativityScenes";
 import {
   analyzeCreativityResponse,
   chooseCreativityScene,
   loadCreativityProfile,
   saveCreativityProfile,
   saveCreativitySession,
-  shouldShowCreativityHelp,
   updateCreativityProfile,
 } from "@/lib/creativityAdaptation";
 import { detectSceneObjects } from "@/lib/creativityVision";
@@ -26,8 +24,9 @@ import type {
   CreativityStimulusObject,
   DetectedVisionObject,
 } from "@/lib/creativityTypes";
-import { saveActivityHistory } from "@/lib/activityStorage"; // PERUBAHAN: simpan sesi Creativity ke riwayat utama.
-import { useStudentProfile } from "@/components/StudentProfileProvider"; // PERUBAHAN: kelas dan penyimpanan mengikuti akun aktif.
+import { saveActivityHistory } from "@/lib/activityStorage";
+import { getDevelopmentLevel } from "@/lib/developmentLevel"; // PERUBAHAN: gunakan rubrik lima tingkat untuk hasil siswa.
+import { useStudentProfile } from "@/components/StudentProfileProvider";
 import SessionMediaPanel from "@/components/SessionMediaPanel";
 import { useSessionMedia } from "@/lib/useSessionMedia";
 import {
@@ -54,8 +53,7 @@ function appendUniqueMode(
 }
 
 export default function CreativityPlayer() {
-  // PERUBAHAN: kelas tidak lagi dipilih berulang kali di dalam aktivitas.
-  const { grade, userId } = useStudentProfile();
+  const { userId } = useStudentProfile();
   const [scene, setScene] = useState<CreativityScene | null>(null);
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -95,8 +93,8 @@ export default function CreativityPlayer() {
   const [activeSceneObjects, setActiveSceneObjects] = useState<CreativityStimulusObject[]>([]);
 
   const finishedRef = useRef(false);
-  const ageBand = useMemo(() => getAgeBand(grade), [grade]);
-  const isLowerGrade = grade <= 4;
+  // Semua siswa memakai satu profil adaptasi; metadata kelompok pada scene bukan filter pengguna.
+  const ageBand = "umum" as const;
   const responseWordCount = responseText.trim().split(/\s+/).filter(Boolean).length;
   const timerProgress = Math.min(100, (elapsedSeconds / TOTAL_SECONDS) * 100);
 
@@ -148,7 +146,33 @@ export default function CreativityPlayer() {
         scene,
         effectiveObjects,
       );
-      const currentProfile = loadCreativityProfile(ageBand, userId, grade);
+      // PERUBAHAN: rubrik formatif memberi nilai dasar atas usaha menjawab,
+      // lalu menilai pengamatan, keragaman ide, alasan, dan pengembangan gagasan.
+      const hasCreativeResponse = responseText.trim().length > 0;
+      const score = hasCreativeResponse
+        ? Math.min(100,
+            30 +
+            Math.min(indicators.mentionedObjectCount, 3) * 10 +
+            Math.min(Math.max(0, indicators.ideaVarietyCount - 1), 3) * 8 +
+            (indicators.hasReason ? 12 : 0) +
+            (indicators.hasEmotionObservation ? 8 : 0) +
+            (indicators.hasFuturePrediction ? 8 : 0))
+        : 0;
+      const strengths = [
+        indicators.mentionedObjectCount > 0 ? "Kamu sudah mengamati dan menyebutkan bagian dari gambar." : "",
+        indicators.ideaVarietyCount > 1 ? "Kamu sudah mengembangkan lebih dari satu gagasan." : "",
+        indicators.hasReason ? "Kamu sudah mulai menjelaskan alasan dari idemu." : "",
+      ].filter(Boolean);
+      if (hasCreativeResponse && strengths.length === 0) {
+        strengths.push("Kamu sudah mencoba mengamati gambar dan menyampaikan gagasan dengan caramu sendiri.");
+      }
+      const growthAreas = [
+        indicators.mentionedObjectCount === 0 ? "Coba ceritakan satu hal yang kamu lihat pada gambar." : "",
+        indicators.ideaVarietyCount < 2 ? "Coba tambahkan gagasan lain dari sudut pandang berbeda." : "",
+        !indicators.hasReason ? "Coba ceritakan mengapa kamu memilih gagasan tersebut." : "",
+        !indicators.hasFuturePrediction ? "Coba bayangkan apa yang dapat terjadi selanjutnya." : "",
+      ].filter(Boolean);
+      const currentProfile = loadCreativityProfile(userId);
       const updatedProfile = updateCreativityProfile(
         currentProfile,
         indicators,
@@ -162,7 +186,6 @@ export default function CreativityPlayer() {
             ? window.crypto.randomUUID()
             : `creativity-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
         activity: "creativity",
-        grade,
         ageBand,
         sceneId: scene.id,
         sceneTitle: scene.title,
@@ -180,10 +203,13 @@ export default function CreativityPlayer() {
         assistanceShown: helpShown ? ["prompt-3-after-two-minutes"] : [],
         finishReason,
         indicators,
+        score, // PERUBAHAN: simpan skor formatif pada sesi.
+        strengths, // PERUBAHAN: simpan kekuatan respons.
+        growthAreas, // PERUBAHAN: simpan area pengembangan.
       };
 
       const sessionSaved = saveCreativitySession(session, userId);
-      const profileSaved = saveCreativityProfile(updatedProfile, userId, grade);
+      const profileSaved = saveCreativityProfile(updatedProfile, userId);
 
       // PERUBAHAN: ringkasan analisis Creativity dimasukkan ke riwayat utama.
       // Data yang disimpan hanya berupa teks dan indikator, bukan gambar atau rekaman.
@@ -201,7 +227,7 @@ export default function CreativityPlayer() {
         activity: "creativity",
         completedAt: session.completedAt,
         totalItems: 1,
-        grade,
+        score, // PERUBAHAN: skor masuk ke laporan hasil belajar.
         category: scene.setting,
         durationSeconds,
         complexityUsed: scene.complexity,
@@ -268,7 +294,6 @@ export default function CreativityPlayer() {
         {
           clientSessionId: session.sessionId,
           activityType: "creativity",
-          grade,
           completedAt: session.completedAt,
           durationSeconds,
           category: scene.setting,
@@ -277,7 +302,7 @@ export default function CreativityPlayer() {
           difficultyChange: complexityChange,
           totalItems: effectiveObjects.length,
           correctCount: indicators.mentionedObjectCount,
-          accuracy: null,
+          accuracy: score,
           indicators: {
             sceneId: scene.id,
             sceneTitle: scene.title,
@@ -318,7 +343,6 @@ export default function CreativityPlayer() {
       detectedVisionObjects,
       detectionStatus,
       elapsedSeconds,
-      grade,
       helpCount,
       helpShown,
       inputModes,
@@ -348,19 +372,13 @@ export default function CreativityPlayer() {
     return () => window.clearInterval(timerId);
   }, [started, finished, startedAt]);
 
-  // Bantuan muncul setelah dua menit hanya jika respons belum ada atau masih pendek.
-  // Callback terjadwal menghindari perubahan state sinkron saat effect dijalankan.
-  useEffect(() => {
-    if (!started || finished || helpShown) return;
-    if (!shouldShowCreativityHelp(elapsedSeconds, responseText)) return;
-
-    const helpTimer = window.setTimeout(() => {
+  // PERUBAHAN: petunjuk hanya muncul atas permintaan siswa, maksimal tiga kali.
+  function requestCreativityHint() {
+    if (helpCount < 3) {
+      setHelpCount((previous) => Math.min(3, previous + 1));
       setHelpShown(true);
-      setHelpCount((previous) => previous + 1);
-    }, 0);
-
-    return () => window.clearTimeout(helpTimer);
-  }, [elapsedSeconds, finished, helpShown, responseText, started]);
+    }
+  }
 
   // Waktu habis menyelesaikan sesi tanpa menghapus respons atau memberi status gagal.
   useEffect(() => {
@@ -389,7 +407,7 @@ export default function CreativityPlayer() {
   }, [finished, scene, started]);
 
   function startSession() {
-    const profile = loadCreativityProfile(ageBand, userId, grade);
+    const profile = loadCreativityProfile(userId);
     const selectedScene = chooseCreativityScene(CREATIVITY_SCENES, profile);
 
     if (!selectedScene) return;
@@ -471,13 +489,12 @@ export default function CreativityPlayer() {
     : "Tidak apa-apa. Kamu boleh mencoba menulis atau berbicara kapan saja.";
 
   return (
-    <main className="min-h-screen bg-[#F7FAFB]">
-      <SiteHeader />
+    <main className="student-game-page min-h-[calc(100vh-60px)] bg-transparent">
 
-      <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
+      <section className="mx-auto max-w-[1240px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Link
-            href="/aktivitas"
+            href="/dashboard/aktivitas"
             className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#4E6B75] transition hover:text-[#0C3846]"
           >
             <i className="bi bi-arrow-left" aria-hidden="true" />
@@ -485,14 +502,11 @@ export default function CreativityPlayer() {
           </Link>
 
           <div className="flex items-center gap-3 rounded-lg border border-[#D5E4E9] bg-white px-4 py-2">
-            <span className="text-xs font-semibold text-[#0C3846]">Profil belajar: Kelas {grade}</span>
-            <Link href="/profil?next=/aktivitas/creativity" className="text-xs font-semibold text-[#2A7387] hover:underline">
-              Ubah profil
-            </Link>
+            <span className="text-xs font-semibold text-[#0C3846]">Tantangan adaptif berdasarkan hasilmu</span>
           </div>
         </div>
 
-        <div className="mt-6 rounded-xl border border-[#D5E4E9] bg-white p-6 sm:p-9">
+        <div className="mt-4 rounded-2xl border border-white/90 bg-white/82 p-5 shadow-[0_12px_34px_rgba(12,56,70,0.055)] backdrop-blur-xl sm:p-6">
           <header className="flex flex-col gap-3 border-b border-[#EBF4F7] pb-6 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#FDF6E9]">
@@ -508,17 +522,15 @@ export default function CreativityPlayer() {
 
           {!started && !finished && (
             <div className="mt-7 grid gap-6 lg:grid-cols-12">
-              <div className="rounded-xl border border-[#D5E4E9] bg-[#F7FAFB] p-5 sm:p-6 lg:col-span-7">
+              <div className="glass-card rounded-3xl border border-white/80 bg-white/65 p-5 shadow-[0_16px_45px_rgba(12,56,70,0.06)] backdrop-blur-xl sm:p-6 lg:col-span-7">
                 <div className="flex items-center gap-3">
                   <i className="bi bi-stars text-xl text-[#94651B]" aria-hidden="true" />
                   <h2 className="text-lg font-bold text-[#0C3846]">
-                    {isLowerGrade ? "Ayo, mulai petualangan ide!" : "Amati dan temukan kemungkinan."}
+                    Ayo, mulai petualangan ide!
                   </h2>
                 </div>
                 <p className="mt-2 text-sm leading-6 text-[#4E6B75]">
-                  {isLowerGrade
-                    ? "Lihat satu gambar, lalu ceritakan apa yang kamu bayangkan."
-                    : "Amati satu situasi dan bagikan tafsiran atau kemungkinan yang terpikir olehmu."}
+                  Lihat satu gambar, ceritakan apa yang kamu amati, lalu kembangkan ide menurut imajinasimu.
                 </p>
 
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -535,7 +547,7 @@ export default function CreativityPlayer() {
                 </div>
               </div>
 
-              <div className="flex flex-col justify-between rounded-xl border border-[#D5E4E9] bg-white p-5 sm:p-6 lg:col-span-5">
+              <div className="flex flex-col justify-between glass-card rounded-3xl border border-white/80 bg-white/70 p-5 shadow-[0_16px_45px_rgba(12,56,70,0.06)] backdrop-blur-xl sm:p-6 lg:col-span-5">
                 {/* PERUBAHAN: pilihan kamera dan dokumentasi Creativity. */}
                 <SessionMediaPanel
                   phase="setup"
@@ -572,7 +584,7 @@ export default function CreativityPlayer() {
             <div className="mt-7">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EBF4F7] pb-4">
                 <p className="text-sm font-bold text-[#0C3846]">
-                  {isLowerGrade ? "Petualangan ide" : "Amati situasi ini"}
+                  Petualangan ide
                 </p>
                 <span className="rounded-md bg-[#EBF4F7] px-3 py-1 text-xs font-semibold text-[#0C3846] tabular-nums">
                   Durasi 5 menit
@@ -653,7 +665,7 @@ export default function CreativityPlayer() {
 
                   {/* Dua pemantik pertama selalu muncul sejak awal sesi. */}
                   <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                    {STARTER_QUESTIONS.slice(0, 2).map((question, index) => (
+                    {STARTER_QUESTIONS.slice(0, 1).map((question, index) => (
                       <div key={question} className="rounded-lg border border-[#D5E4E9] bg-white p-4">
                         <div className="flex items-center gap-2">
                           <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#EBF4F7] text-xs font-bold text-[#2A7387] tabular-nums">
@@ -666,16 +678,22 @@ export default function CreativityPlayer() {
                     ))}
                   </div>
 
-                  {helpShown && (
-                    <div className="mt-4 rounded-lg border border-[#E7D6A9] bg-[#FDF6E9] p-4">
-                      <div className="flex items-center gap-2 text-sm font-bold text-[#76551B]">
+                  <div className="mt-4">
+                    {helpCount < 3 ? (
+                      <button type="button" onClick={requestCreativityHint} className="inline-flex items-center gap-2 rounded-full border border-[#E7D6A9] bg-white/80 px-4 py-2 text-xs font-semibold text-[#94651B] shadow-sm backdrop-blur-xl">
                         <i className="bi bi-lightbulb" aria-hidden="true" />
-                        Satu ide tambahan
+                        Lihat petunjuk ({helpCount}/3)
+                      </button>
+                    ) : (
+                      <p className="text-xs text-[#82969D]">Semua petunjuk sudah digunakan.</p>
+                    )}
+                    {helpShown && helpCount > 0 && (
+                      <div className="mt-3 rounded-2xl border border-[#F2E5C8] bg-[#FFF9EC]/85 p-4 backdrop-blur-xl">
+                        <p className="text-xs font-bold text-[#76551B]">Petunjuk {helpCount} dari 3</p>
+                        <p className="mt-2 text-sm leading-6 text-[#655638]">{[HELPER_HINT, STARTER_QUESTIONS[1], STARTER_QUESTIONS[2]][helpCount - 1]}</p>
                       </div>
-                      <p className="mt-2 text-sm font-semibold leading-6 text-[#655638]">{STARTER_QUESTIONS[2]}</p>
-                      <p className="mt-2 text-sm leading-6 text-[#806D48]">{HELPER_HINT}</p>
-                    </div>
-                  )}
+                    )}
+                  </div>
 
                   <div className="mt-6">
                     <h2 className="text-base font-bold text-[#0C3846]">Bagikan idemu</h2>
@@ -716,10 +734,6 @@ export default function CreativityPlayer() {
                       <span>{responseWordCount > 0 ? "Jawabanmu tersimpan sementara selama sesi." : "Tidak ada jawaban benar atau salah."}</span>
                       <span className="tabular-nums">{responseText.length}/3000</span>
                     </div>
-
-                    <p className="mt-3 text-xs leading-5 text-[#4E6B75]">
-                      Ucapan diubah menjadi teks (Bahasa Indonesia). CARAKA tidak menyimpan rekaman suara.
-                    </p>
 
                     {interimTranscript && (
                       <p className="mt-3 rounded-lg bg-[#EBF4F7] p-3 text-sm leading-6 text-[#4E6B75]">
@@ -762,7 +776,7 @@ export default function CreativityPlayer() {
           )}
 
           {finished && (
-            <div className="mt-8 rounded-3xl bg-[#F1F7F9] p-6 text-center sm:p-9">
+            <div className="mt-8 glass-card rounded-3xl border border-white/80 bg-white/70 p-6 text-center shadow-[0_18px_50px_rgba(12,56,70,0.08)] backdrop-blur-xl sm:p-9">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white">
                 <i className="bi bi-stars text-3xl text-[#94651B]" aria-hidden="true" />
               </div>
@@ -780,12 +794,73 @@ export default function CreativityPlayer() {
                 </p>
               )}
               {sessionRecord && (
-                <p className="mt-3 text-xs text-[#65828B]">
-                  Waktu kegiatan: {Math.floor(sessionRecord.durationSeconds / 60)} menit {sessionRecord.durationSeconds % 60} detik.
-                </p>
+                <div className="mt-5 w-full rounded-3xl border border-white/80 bg-white/75 p-5 text-left shadow-[0_16px_45px_rgba(12,56,70,0.08)] backdrop-blur-xl sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#2A7387]">Perkembangan idemu</p>
+                      <p className="mt-1 text-2xl font-bold text-[#0C3846]">{getDevelopmentLevel(sessionRecord.score ?? 30).label}</p>
+                    </div>
+                    <span className="rounded-full bg-[#EAF5F0] px-3 py-1.5 text-xs font-bold text-[#397B5B]">
+                      {sessionRecord.indicators.ideaVarietyCount > 1 ? "Ide beragam" : "Terus berlatih"}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm leading-6 text-[#65828B]">{getDevelopmentLevel(sessionRecord.score ?? 30).description}</p>
+                  <details className="mt-5 rounded-2xl border border-[#DCEBF0] bg-white/75">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-[#0C3846] [&::-webkit-details-marker]:hidden">
+                      Lihat penilaian jawaban
+                      <i className="bi bi-chevron-down text-[#65828B]" aria-hidden="true" />
+                    </summary>
+                    <div className="grid gap-4 border-t border-[#EAF1F3] p-4 sm:grid-cols-2">
+                    <div className="rounded-2xl bg-[#F0F8F4] p-4">
+                      <h3 className="text-sm font-bold text-[#286447]">Hal yang sudah kamu kuasai</h3>
+                      <ul className="mt-2 space-y-2 text-sm leading-6 text-[#496C5A]">
+                        {(sessionRecord.strengths?.length ? sessionRecord.strengths : ["Kamu sudah mencoba menyampaikan ide."]).map((item) => <li key={item}>• {item}</li>)}
+                      </ul>
+                    </div>
+                    <div className="rounded-2xl bg-[#FFF8E8] p-4">
+                      <h3 className="text-sm font-bold text-[#76551B]">Hal yang dapat kamu kembangkan</h3>
+                      <ul className="mt-2 space-y-2 text-sm leading-6 text-[#806D48]">
+                        {(sessionRecord.growthAreas?.length ? sessionRecord.growthAreas : ["Terus kembangkan idemu melalui latihan berikutnya."]).map((item) => <li key={item}>• {item}</li>)}
+                      </ul>
+                    </div>
+                    </div>
+                  </details>
+                  <details className="mt-3 rounded-2xl border border-[#DCEBF0] bg-white/75">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-[#0C3846] [&::-webkit-details-marker]:hidden">
+                      Lihat hasil analisis gambar
+                      <i className="bi bi-chevron-down text-[#65828B]" aria-hidden="true" />
+                    </summary>
+                    <div className="border-t border-[#EAF1F3] p-4">
+                      <p className="text-xs font-bold text-[#65828B]">OBJEK PADA GAMBAR</p>
+                      <p className="mt-1 text-sm leading-6 text-[#365965]">{sessionRecord.sceneObjects.join(", ") || "Belum ada objek referensi."}</p>
+                      <p className="mt-3 text-xs font-bold text-[#65828B]">OBJEK YANG TERDETEKSI</p>
+                      <p className="mt-1 text-sm leading-6 text-[#365965]">
+                        {sessionRecord.detectedVisionObjects?.length
+                          ? sessionRecord.detectedVisionObjects.map((item) => item.rawClass).join(", ")
+                          : "Belum ada objek yang terdeteksi oleh kamera."}
+                      </p>
+                    </div>
+                  </details>
+                  <p className="mt-4 text-xs text-[#82969D]">Waktu kegiatan: {Math.floor(sessionRecord.durationSeconds / 60)} menit {sessionRecord.durationSeconds % 60} detik.</p>
+                </div>
               )}
-              <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-                {/* PERUBAHAN: pemutar dan unduhan dokumentasi setelah sesi Creativity. */}
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={resetSession}
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#0C3846] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#2A7387]"
+                >
+                  Mulai gambar baru
+                </button>
+                <Link
+                  href="/dashboard/aktivitas"
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#DCEBF0] bg-white px-5 py-3 text-sm font-bold text-[#0C3846] transition hover:border-[#9FD3E3]"
+                >
+                  Aktivitas lain
+                </Link>
+              </div>
+              <div className="mt-5 w-full">
+                {/* PERUBAHAN: dokumentasi ditempatkan setelah navigasi dan memakai lebar penuh. */}
                 <SessionMediaPanel
                   phase="finished"
                   cameraEnabled={cameraEnabled}
@@ -804,19 +879,6 @@ export default function CreativityPlayer() {
                   onClearRecording={clearRecording}
                 />
 
-                <button
-                  type="button"
-                  onClick={resetSession}
-                  className="min-h-12 rounded-xl bg-[#0C3846] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#2A7387]"
-                >
-                  Mulai gambar baru
-                </button>
-                <Link
-                  href="/aktivitas"
-                  className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[#DCEBF0] bg-white px-6 py-3 text-sm font-bold text-[#0C3846] transition hover:border-[#9FD3E3]"
-                >
-                  Aktivitas lain
-                </Link>
               </div>
             </div>
           )}

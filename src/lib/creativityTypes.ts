@@ -1,5 +1,4 @@
-export type CreativityGrade = 3 | 4 | 5 | 6;
-export type CreativityAgeBand = "kelas-3-4" | "kelas-5-6";
+export type CreativityAgeBand = "kelas-3-4" | "kelas-5-6" | "umum";
 export type CreativityComplexity = "simple" | "medium" | "complex";
 export type CreativityInputMode = "writing" | "speech-to-text";
 export type CreativityFinishReason = "manual" | "timer";
@@ -53,7 +52,6 @@ export interface CreativitySessionRecord {
   schemaVersion: 1;
   sessionId: string;
   activity: "creativity";
-  grade: CreativityGrade;
   ageBand: CreativityAgeBand;
   sceneId: string;
   sceneTitle: string;
@@ -71,10 +69,12 @@ export interface CreativitySessionRecord {
   assistanceShown: string[];
   finishReason: CreativityFinishReason;
   indicators: CreativityIndicators;
+  score?: number; // PERUBAHAN: skor formatif berbasis rubrik kreativitas.
+  strengths?: string[]; // PERUBAHAN: aspek yang sudah berkembang.
+  growthAreas?: string[]; // PERUBAHAN: aspek yang dapat dilatih berikutnya.
 }
 
 export interface CreativityProfile {
-  ageBand: CreativityAgeBand;
   complexity: CreativityComplexity;
   lowIndicatorStreak: number;
   sessionsCompleted: number;

@@ -4,25 +4,11 @@ import type {
   AdminLearningSessionRow,
   AdminStudentRow,
   DifficultyChange,
-  StudentGrade,
 } from "@/lib/admin/types";
 import type { ActivityType } from "@/lib/activityStorage";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function normalizeNullableGrade(value: unknown): StudentGrade | null {
-  if (value === null || value === undefined || value === "") return null;
-  const num = Number(value);
-  if (num === 3 || num === 4 || num === 5 || num === 6) return num;
-  return null;
-}
-
-function normalizeSessionGrade(value: unknown): StudentGrade {
-  const num = Number(value);
-  if (num === 4 || num === 5 || num === 6) return num;
-  return 3;
-}
 
 function normalizeRecord(value: unknown): Record<string, unknown> {
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
@@ -35,7 +21,6 @@ function mapStudentRow(row: Record<string, unknown>): AdminStudentRow {
   return {
     id: String(row.id ?? ""),
     full_name: String(row.full_name ?? "Siswa"),
-    grade: normalizeNullableGrade(row.grade),
     email: typeof row.email === "string" ? row.email : null,
     created_at: String(row.created_at ?? ""),
     updated_at: String(row.updated_at ?? row.created_at ?? ""),
@@ -63,7 +48,6 @@ function mapSessionRow(row: Record<string, unknown>): AdminLearningSessionRow {
     client_session_id: String(row.client_session_id ?? ""),
     user_id: String(row.user_id ?? ""),
     activity_type: activityType,
-    grade: normalizeSessionGrade(row.grade),
     completed_at: String(row.completed_at ?? ""),
     duration_seconds:
       typeof row.duration_seconds === "number" ? row.duration_seconds : null,
@@ -93,7 +77,7 @@ export async function fetchAdminDashboardData(
     supabase
       .from("learning_sessions")
       .select(
-        "id, client_session_id, user_id, activity_type, grade, completed_at, duration_seconds, category, difficulty_before, difficulty_after, difficulty_change, total_items, correct_count, accuracy, indicators, adaptive_recommendation",
+        "id, client_session_id, user_id, activity_type, completed_at, duration_seconds, category, difficulty_before, difficulty_after, difficulty_change, total_items, correct_count, accuracy, indicators, adaptive_recommendation",
       )
       .order("completed_at", { ascending: false })
       .limit(2000),
@@ -149,7 +133,7 @@ export async function fetchAdminStudentDetail(
     supabase
       .from("learning_sessions")
       .select(
-        "id, client_session_id, user_id, activity_type, grade, completed_at, duration_seconds, category, difficulty_before, difficulty_after, difficulty_change, total_items, correct_count, accuracy, indicators, adaptive_recommendation",
+        "id, client_session_id, user_id, activity_type, completed_at, duration_seconds, category, difficulty_before, difficulty_after, difficulty_change, total_items, correct_count, accuracy, indicators, adaptive_recommendation",
       )
       .eq("user_id", studentId)
       .order("completed_at", { ascending: false })

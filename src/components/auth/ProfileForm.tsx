@@ -5,11 +5,9 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeRedirectPath } from "@/lib/auth/redirect";
-import type { StudentGrade } from "@/components/StudentProfileProvider";
 
 export interface InitialStudentProfile {
   full_name: string;
-  grade: StudentGrade | null;
 }
 
 export default function ProfileForm({
@@ -27,15 +25,9 @@ export default function ProfileForm({
 }) {
   const router = useRouter();
   const [fullName, setFullName] = useState(initialProfile?.full_name ?? "");
-  const [grade, setGrade] = useState(
-    initialProfile?.grade ? String(initialProfile.grade) : "",
-  );
   const [nameError, setNameError] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
-  const [savedGrade, setSavedGrade] = useState<StudentGrade | null>(
-    initialProfile?.grade ?? null,
-  );
   const [isSaving, setIsSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -50,17 +42,6 @@ export default function ProfileForm({
       return;
     }
 
-    const parsedGrade =
-      grade === "" ? null : (Number(grade) as StudentGrade);
-
-    if (
-      parsedGrade !== null &&
-      ![3, 4, 5, 6].includes(parsedGrade)
-    ) {
-      setErrorMessage("Pilihan kelas tidak valid. Pilih kelas 3, 4, 5, atau 6.");
-      return;
-    }
-
     setIsSaving(true);
 
     const { error } = await createClient()
@@ -69,7 +50,6 @@ export default function ProfileForm({
         {
           id: userId,
           full_name: trimmedName,
-          grade: parsedGrade,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "id" },
@@ -79,17 +59,16 @@ export default function ProfileForm({
 
     if (error) {
       setErrorMessage(
-        "Biodata belum berhasil disimpan. Pastikan kebijakan RLS dan migration Supabase terbaru (kelas opsional) sudah diterapkan.",
+        "Biodata belum berhasil disimpan. Periksa koneksi dan kebijakan akses Supabase.",
       );
       return;
     }
 
-    setSavedGrade(parsedGrade);
     setSuccessMessage("Biodata siswa berhasil disimpan.");
     router.refresh();
   }
 
-  const resolvedNextPath = safeRedirectPath(nextPath, "/aktivitas");
+  const resolvedNextPath = safeRedirectPath(nextPath, "/dashboard");
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-5">
@@ -123,7 +102,7 @@ export default function ProfileForm({
           aria-required="true"
           aria-invalid={Boolean(nameError)}
           aria-describedby={nameError ? "profile-name-error" : undefined}
-          className={`min-h-12 w-full rounded-xl border bg-white px-4 text-sm text-[#173B46] outline-none focus:ring-2 ${
+          className={`min-h-11 w-full rounded-xl border bg-white px-4 text-sm text-[#173B46] outline-none focus:ring-2 ${
             nameError
               ? "border-red-400 focus:border-red-500 focus:ring-red-100"
               : "border-[#DCEBF0] focus:border-[#2A7387] focus:ring-[#E4F4F8]"
@@ -139,32 +118,6 @@ export default function ProfileForm({
             {nameError}
           </p>
         )}
-      </div>
-
-      <div>
-        <label
-          htmlFor="profile-grade"
-          className="mb-2 block text-sm font-semibold text-[#0C3846]"
-        >
-          Kelas (opsional)
-        </label>
-        <select
-          id="profile-grade"
-          value={grade}
-          onChange={(event) => setGrade(event.target.value)}
-          className="min-h-12 w-full rounded-xl border border-[#DCEBF0] bg-white px-4 text-sm text-[#173B46] outline-none focus:border-[#2A7387] focus:ring-2 focus:ring-[#E4F4F8]"
-        >
-          <option value="">Belum diisi (opsional)</option>
-          {[3, 4, 5, 6].map((value) => (
-            <option key={value} value={value}>
-              Kelas {value}
-            </option>
-          ))}
-        </select>
-        <p className="mt-2 text-xs leading-5 text-[#65828B]">
-          Kamu tetap bisa masuk tanpa mengisi kelas, namun kelas 3–6 perlu
-          dipilih sebelum memulai aktivitas belajar agar materi sesuai jenjangmu.
-        </p>
       </div>
 
       <div className="rounded-xl bg-[#F7FBFC] p-4">
@@ -197,8 +150,7 @@ export default function ProfileForm({
           <p className="font-semibold">{successMessage}</p>
           <div className="mt-3 flex flex-wrap gap-3">
             {hasExplicitNext &&
-            resolvedNextPath.startsWith("/aktivitas/") &&
-            savedGrade !== null ? (
+            resolvedNextPath.startsWith("/aktivitas/") ? (
               <Link
                 href={resolvedNextPath}
                 className="inline-flex items-center gap-2 rounded-xl bg-[#0C3846] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#2A7387]"
@@ -208,10 +160,10 @@ export default function ProfileForm({
               </Link>
             ) : null}
             <Link
-              href="/aktivitas"
+              href="/dashboard"
               className="inline-flex items-center gap-2 rounded-xl border border-[#B9DFD0] bg-white px-4 py-2 text-xs font-semibold text-[#0C3846] transition hover:border-[#2A7387]"
             >
-              Ke dashboard siswa
+              Kembali ke dashboard
             </Link>
           </div>
         </div>
@@ -220,7 +172,7 @@ export default function ProfileForm({
       <button
         type="submit"
         disabled={isSaving}
-        className="min-h-12 w-full rounded-xl bg-[#0C3846] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#2A7387] disabled:cursor-not-allowed disabled:opacity-60"
+        className="min-h-11 w-full rounded-xl bg-[#0C3846] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#2A7387] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isSaving ? "Menyimpan biodata..." : "Simpan biodata"}
       </button>

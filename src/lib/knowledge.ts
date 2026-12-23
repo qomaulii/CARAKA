@@ -156,52 +156,44 @@ export function isValidQuestion(
 // 4. MENGAMBIL KUMPULAN SOAL
 // ============================================================
 
-// PERUBAHAN: Soal disaring berdasarkan kelas pada profil siswa dan kategori yang dipilih.
+// Kelas pada JSON hanya menjadi metadata sumber materi.
+// Filter grade dipakai secara eksplisit hanya untuk mengambil kumpulan asesmen awal.
 export function getQuestionPool(
-  category?: CategoryFilter,
-  grade?: number,
-): BankQuestion[];
-
-// PERUBAHAN: Pertahankan kompatibilitas pemanggilan lama getQuestionPool(grade, category).
-export function getQuestionPool(
-  legacyGrade: number,
-  category: CategoryFilter,
-): BankQuestion[];
-
-export function getQuestionPool(
-  categoryOrLegacyGrade: CategoryFilter | number = "ALL",
-  gradeOrLegacyCategory?: number | CategoryFilter,
+  category: CategoryFilter = "ALL",
+  sourceGrade?: number,
 ): BankQuestion[] {
-  let category: CategoryFilter;
-  let selectedGrade: number | undefined;
-
-  if (typeof categoryOrLegacyGrade === "number") {
-    selectedGrade = categoryOrLegacyGrade;
-    category = typeof gradeOrLegacyCategory === "string"
-      ? gradeOrLegacyCategory
-      : "ALL";
-  } else {
-    category = categoryOrLegacyGrade;
-    selectedGrade = typeof gradeOrLegacyCategory === "number"
-      ? gradeOrLegacyCategory
-      : undefined;
-  }
-
   const selectedCategories =
     category === "ALL"
       ? Object.values(questionBank.categories)
       : [questionBank.categories[category]];
 
   return selectedCategories
-    .filter(
-      (item): item is QuestionCategory => Boolean(item),
-    )
+    .filter((item): item is QuestionCategory => Boolean(item))
     .flatMap((item) => item.questions ?? [])
     .filter(isValidQuestion)
     .filter(
       (question) =>
-        selectedGrade === undefined || question.grade === selectedGrade,
+        sourceGrade === undefined || question.grade === sourceGrade,
     );
+}
+
+// PERUBAHAN: Asesmen awal mengambil seluruh bank soal yang valid.
+// Metadata grade pada JSON tidak digunakan sebagai batas akses atau filter siswa.
+export function getInitialQuestionPool(
+  category: CategoryFilter = "ALL",
+): BankQuestion[] {
+  return getQuestionPool(category);
+}
+
+// PERUBAHAN: Sesi awal memilih 10 soal dari seluruh bank dengan komposisi dasar.
+export function selectInitialSessionQuestions(
+  category: CategoryFilter = "ALL",
+): BankQuestion[] {
+  return selectSessionQuestions(
+    getQuestionPool(category),
+    SESSION_SIZE,
+    null,
+  );
 }
 
 // ============================================================
@@ -280,14 +272,12 @@ export function selectSessionQuestions(
       },
     ];
   } else {
-    // Komposisi asesmen awal 40% : 40% : 20%.
+    // Asesmen awal memprioritaskan materi dasar: 80% Mudah dan 20% Sedang.
+    // Soal Menantang baru masuk setelah sistem memiliki hasil sesi awal.
     quotas = [
-      { difficulty: "Mudah", count: Math.round(sessionSize * 0.4) },
-      { difficulty: "Sedang", count: Math.round(sessionSize * 0.4) },
-      {
-        difficulty: "Menantang",
-        count: sessionSize - Math.round(sessionSize * 0.4) * 2,
-      },
+      { difficulty: "Mudah", count: Math.ceil(sessionSize * 0.8) },
+      { difficulty: "Sedang", count: sessionSize - Math.ceil(sessionSize * 0.8) },
+      { difficulty: "Menantang", count: 0 },
     ];
   }
 

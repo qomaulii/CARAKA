@@ -1,6 +1,7 @@
 
 "use client";
 
+import { useState } from "react";
 import type { RefCallback } from "react";
 
 type SessionMediaPhase = "setup" | "active" | "finished";
@@ -40,19 +41,22 @@ export default function SessionMediaPanel({
   onStopMedia,
   onClearRecording,
 }: SessionMediaPanelProps) {
+  // PERUBAHAN: kontrol kamera dan preview disembunyikan sampai diminta siswa.
+  const [expanded, setExpanded] = useState(false);
+
   if (phase === "setup") {
     return (
-      <section className="mt-5 rounded-2xl border border-[#DCEBF0] bg-white p-4 sm:p-5">
-        <div className="flex items-center gap-2">
-          <i className="bi bi-camera-video text-xl text-[#2A7387]" aria-hidden="true" />
-          <h3 className="text-sm font-bold text-[#0C3846]">
-            Kamera dan dokumentasi
-          </h3>
-          <span className="rounded-full bg-[#F1F7F9] px-2 py-1 text-[10px] font-semibold text-[#65828B]">
-            Opsional
+      <section className="mt-5 w-full min-w-0 rounded-2xl border border-[#DCEBF0] bg-white/80 p-4 shadow-[0_12px_34px_rgba(12,56,70,0.05)] backdrop-blur-xl sm:p-5">
+        <button type="button" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} className="flex w-full items-center justify-between gap-3 text-left">
+          <span className="flex items-center gap-2">
+            <i className="bi bi-camera-video text-xl text-[#2A7387]" aria-hidden="true" />
+            <span className="text-sm font-bold text-[#0C3846]">Kamera dan dokumentasi</span>
+            <span className="rounded-full bg-[#F1F7F9] px-2 py-1 text-[10px] font-semibold text-[#65828B]">Opsional</span>
           </span>
-        </div>
+          <i className={`bi ${expanded ? "bi-chevron-up" : "bi-chevron-down"} text-[#65828B]`} aria-hidden="true" />
+        </button>
 
+        {expanded && <div>
         <label className="mt-4 flex cursor-pointer items-start gap-3">
           <input
             type="checkbox"
@@ -103,6 +107,7 @@ export default function SessionMediaPanel({
             tidak dikirim ke server CARAKA.
           </p>
         </div>
+        </div>}
       </section>
     );
   }
@@ -114,19 +119,19 @@ export default function SessionMediaPanel({
 
     return (
       <section className="mt-5 rounded-2xl border border-[#DCEBF0] bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-[#0C3846]">
-            Kamera dan dokumentasi sesi
-          </h3>
-
+        <button type="button" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} className="flex w-full items-center justify-between gap-3 text-left">
+          <span className="text-sm font-bold text-[#0C3846]">Kamera dan dokumentasi sesi</span>
+          <span className="flex items-center gap-2">
           {isRecording && (
             <span className="rounded-full bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700">
               <i className="bi bi-record-circle mr-1" aria-hidden="true" />
               Sedang merekam
             </span>
           )}
-        </div>
-
+          <i className={`bi ${expanded ? "bi-chevron-up" : "bi-chevron-down"} text-[#65828B]`} aria-hidden="true" />
+          </span>
+        </button>
+        {expanded && <div>
         {cameraActive && (
           <video
             ref={videoRef}
@@ -173,6 +178,7 @@ export default function SessionMediaPanel({
             Matikan kamera dan hentikan perekaman
           </button>
         )}
+        </div>}
       </section>
     );
   }
@@ -183,10 +189,11 @@ export default function SessionMediaPanel({
 
   return (
     <section className="mt-5 rounded-2xl border border-[#DCEBF0] bg-white p-4 sm:p-5">
-      <h3 className="text-sm font-bold text-[#0C3846]">
-        Hasil dokumentasi
-      </h3>
-
+      <button type="button" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded} className="flex w-full items-center justify-between text-left text-sm font-bold text-[#0C3846]">
+        Lihat hasil dokumentasi
+        <i className={`bi ${expanded ? "bi-chevron-up" : "bi-chevron-down"}`} aria-hidden="true" />
+      </button>
+      {expanded && <div>
       {mediaError && (
         <p
           className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-700"
@@ -202,7 +209,7 @@ export default function SessionMediaPanel({
             src={recordingUrl}
             controls
             playsInline
-            className="mt-3 aspect-video w-full rounded-xl bg-black"
+            className="mt-3 aspect-video max-h-[360px] w-full rounded-xl bg-black object-contain"
           />
 
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
@@ -252,6 +259,7 @@ export default function SessionMediaPanel({
           yang direkam.
         </p>
       )}
+      </div>}
     </section>
   );
 }

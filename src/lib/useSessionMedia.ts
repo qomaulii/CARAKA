@@ -286,21 +286,38 @@ export function useSessionMedia() {
   }, [cameraEnabled, videoDocumentationEnabled, clearRecording]);
 
   // PERUBAHAN: menghentikan perekaman dan akses perangkat ketika sesi berakhir.
-  const stopSessionMedia = useCallback(() => {
+  const stopSessionMedia = useCallback(async () => {
     const recorder = recorderRef.current;
 
+    // PERUBAHAN: minta data terakhir dan tunggu finalisasi MediaRecorder
+    // sebelum menghentikan track agar rekaman mencakup seluruh sesi.
     if (recorder && recorder.state !== "inactive") {
-      try {
-        recorder.stop();
-      } catch {
-        setMediaError("Perekaman video tidak dapat dihentikan secara normal.");
-        setIsRecording(false);
-        setRecordingReady(true);
-      }
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+
+        recorder.addEventListener("stop", finish, { once: true });
+
+        try {
+          if (recorder.state === "recording") recorder.requestData();
+          recorder.stop();
+        } catch {
+          recorder.removeEventListener("stop", finish);
+          finish();
+        }
+
+        // PERUBAHAN: fallback mencegah proses berhenti tanpa batas.
+        window.setTimeout(finish, 3000);
+      });
     } else if (videoDocumentationEnabled && !recordingUrlRef.current) {
       setRecordingReady(true);
     }
 
+    // PERUBAHAN: perangkat dihentikan setelah data rekaman difinalisasi.
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
 
@@ -309,9 +326,10 @@ export function useSessionMedia() {
     }
 
     setCameraActive(false);
+    setIsRecording(false);
   }, [videoDocumentationEnabled]);
 
-  // PERUBAHAN: merilis stream dan URL jika halaman ditinggalkan atau komponen dilepas.
+
   useEffect(() => {
     mountedRef.current = true;
 

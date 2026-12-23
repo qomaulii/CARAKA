@@ -1,6 +1,5 @@
 
 import type {
-  CreativityAgeBand,
   CreativityComplexity,
   CreativityScene,
   CreativityStimulusObject,
@@ -358,11 +357,6 @@ export const CREATIVITY_SCENES: CreativityScene[] = [
     ],
   },
 ];
-
-// Fungsi kelompok usia tetap dipertahankan.
-export function getAgeBand(grade: 3 | 4 | 5 | 6): CreativityAgeBand {
-  return grade <= 4 ? "kelas-3-4" : "kelas-5-6";
-}
 
 // Fungsi label kompleksitas tetap dipertahankan.
 export function getComplexityLabel(

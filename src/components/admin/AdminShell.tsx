@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { usePersistentBooleanPreference } from "@/lib/usePersistentBooleanPreference";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
@@ -16,6 +17,7 @@ const adminNavItems = [
     icon: "bi-journal-check",
   },
   { label: "Statistik & Adaptasi", href: "/admin/statistik", icon: "bi-bar-chart" },
+  { label: "Masukan Siswa", href: "/admin/masukan", icon: "bi-chat-left-text" },
 ];
 
 export default function AdminShell({
@@ -28,6 +30,9 @@ export default function AdminShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // PERUBAHAN: baca dan simpan preferensi sidebar Admin melalui custom Hook.
+  const [sidebarCollapsed, setSidebarCollapsed] =
+    usePersistentBooleanPreference("caraka:ui:admin-sidebar-collapsed");
   const [signingOut, setSigningOut] = useState(false);
 
   function isActive(href: string) {
@@ -74,12 +79,6 @@ export default function AdminShell({
             <span className="rounded-lg bg-[#F7FAFB] px-3 py-2 text-xs font-medium text-[#4E6B75]">
               {adminEmail}
             </span>
-            <Link
-              href="/"
-              className="inline-flex h-9 items-center rounded-lg border border-[#D5E4E9] bg-white px-3.5 text-xs font-semibold text-[#0C3846] transition hover:border-[#2A7387]"
-            >
-              Beranda CARAKA
-            </Link>
             <button
               type="button"
               onClick={handleSignOut}
@@ -129,13 +128,6 @@ export default function AdminShell({
               <div className="mt-2 border-t border-[#DCEBF0] pt-3">
                 <p className="px-2 text-xs text-[#65828B]">{adminEmail}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <Link
-                    href="/"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-xl border border-[#DCEBF0] px-3.5 py-2 text-xs font-semibold text-[#0C3846]"
-                  >
-                    Beranda CARAKA
-                  </Link>
                   <button
                     type="button"
                     onClick={handleSignOut}
@@ -151,33 +143,38 @@ export default function AdminShell({
         )}
       </header>
 
-      <div className="mx-auto grid max-w-[1600px] gap-6 px-5 py-6 sm:px-8 lg:grid-cols-[248px_minmax(0,1fr)] lg:px-10 lg:py-8">
+      <div className={`mx-auto grid max-w-[1600px] gap-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-6 ${sidebarCollapsed ? "lg:grid-cols-[76px_minmax(0,1fr)]" : "lg:grid-cols-[248px_minmax(0,1fr)]"}`}>
         <aside className="hidden lg:block">
           <nav
             aria-label="Menu Dashboard Admin"
-            className="sticky top-24 space-y-1 rounded-xl border border-[#D5E4E9] bg-white p-3"
+            className={`sticky top-24 space-y-1 rounded-xl border border-[#D5E4E9] bg-white/90 p-2.5 shadow-[0_8px_24px_rgba(12,56,70,0.035)] backdrop-blur-xl ${sidebarCollapsed ? "items-center" : ""}`}
           >
-            <p className="px-3 py-2 text-[11px] font-bold tracking-wider text-[#4E6B75] uppercase">
-              Navigasi Admin
-            </p>
+            <div className={`mb-2 flex items-center ${sidebarCollapsed ? "justify-center" : "justify-between px-2"}`}>
+              {!sidebarCollapsed && <p className="text-[10px] font-bold tracking-wider text-[#4E6B75] uppercase">Navigasi Admin</p>}
+              <button type="button" onClick={() => setSidebarCollapsed((value) => !value)} aria-label={sidebarCollapsed ? "Lebarkan sidebar Admin" : "Ciutkan sidebar Admin"} title={sidebarCollapsed ? "Lebarkan sidebar" : "Ciutkan sidebar"} className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#DCEBF0] text-[#52717B] transition hover:bg-[#F1F7F8]">
+                <i className={`bi ${sidebarCollapsed ? "bi-layout-sidebar-inset" : "bi-layout-sidebar"}`} aria-hidden="true" />
+              </button>
+            </div>
             {adminNavItems.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={isActive(item.href) ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm transition ${
+                title={sidebarCollapsed ? item.label : undefined}
+                aria-label={sidebarCollapsed ? item.label : undefined}
+                className={`flex min-h-[40px] items-center rounded-lg transition ${sidebarCollapsed ? "justify-center px-2" : "gap-3 px-3"} ${
                   isActive(item.href)
                     ? "bg-[#EBF4F7] font-semibold text-[#0C3846]"
                     : "font-medium text-[#4E6B75] hover:bg-[#F7FAFB] hover:text-[#0C3846]"
                 }`}
               >
                 <i
-                  className={`bi ${item.icon} text-base ${
+                  className={`bi ${item.icon} shrink-0 text-[16px] ${
                     isActive(item.href) ? "text-[#2A7387]" : "text-[#65828B]"
                   }`}
                   aria-hidden="true"
                 />
-                {item.label}
+                {!sidebarCollapsed && <span className="truncate text-[13px]">{item.label}</span>}
               </Link>
             ))}
           </nav>

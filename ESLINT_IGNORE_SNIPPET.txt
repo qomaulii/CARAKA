@@ -1,0 +1,8 @@
+// Tambahkan import ini di bagian atas eslint.config.mjs:
+import { globalIgnores } from "eslint/config";
+
+// Tambahkan pemanggilan ini ke array konfigurasi ESLint yang sudah ada:
+globalIgnores([".agents/**"]),
+
+// Catatan: jangan mengganti seluruh eslint.config.mjs dengan potongan ini.
+// Letakkan globalIgnores(...) di dalam array konfigurasi yang sudah ada.

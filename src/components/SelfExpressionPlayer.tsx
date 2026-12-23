@@ -1,14 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, RefCallback } from "react";
-import SiteHeader from "@/components/SiteHeader";
-import {
-  SELF_EXPRESSION_SCENARIOS,
-  getSelfExpressionAgeBand,
-} from "@/data/selfExpressionScenarios";
+import { SELF_EXPRESSION_SCENARIOS } from "@/data/selfExpressionScenarios";
 import { saveActivityHistory } from "@/lib/activityStorage";
+import { getDevelopmentLevel } from "@/lib/developmentLevel";
 import {
   analyzeSelfExpressionResponse,
   chooseSelfExpressionScenario,
@@ -16,13 +13,11 @@ import {
   loadSelfExpressionProfile,
   saveSelfExpressionProfile,
   saveSelfExpressionSession,
-  shouldShowSelfExpressionHelp,
   updateSelfExpressionProfile,
 } from "@/lib/selfExpressionAdaptation";
 import type {
   SelfExpressionAgeBand,
   SelfExpressionFinishReason,
-  SelfExpressionGrade,
   SelfExpressionInputMode,
   SelfExpressionScenario,
   SelfExpressionSessionRecord,
@@ -34,7 +29,7 @@ import SessionMediaPanel from "@/components/SessionMediaPanel";
 
 // PERUBAHAN: hook pengelola kamera dan MediaRecorder.
 import { useSessionMedia } from "@/lib/useSessionMedia";
-import { useStudentProfile } from "@/components/StudentProfileProvider"; // PERUBAHAN: kelas dan data adaptasi mengikuti akun aktif.
+import { useStudentProfile } from "@/components/StudentProfileProvider";
 
 import FacialExpressionPanel from "@/components/FacialExpressionPanel";
 import { useFacialExpressionRecognition } from "@/lib/useFacialExpressionRecognition";
@@ -125,9 +120,7 @@ function appendUniqueMode(
 }
 
 export default function SelfExpressionPlayer() {
-  // PERUBAHAN: kelas berasal dari profil, bukan pilihan opsional di setiap sesi.
-  const { grade: profileGrade, userId } = useStudentProfile();
-  const grade = profileGrade as SelfExpressionGrade;
+  const { userId } = useStudentProfile();
   const [responseError, setResponseError] = useState("");
   const [emptyTimeout, setEmptyTimeout] = useState(false);
   const [scenario, setScenario] = useState<SelfExpressionScenario | null>(null);
@@ -192,12 +185,8 @@ export default function SelfExpressionPlayer() {
   );
 
   const finishedRef = useRef(false);
-  const ageBand: SelfExpressionAgeBand = getSelfExpressionAgeBand(grade);
-  const isLowerGrade = grade <= 4;
-  const responseWordCount = responseText
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean).length;
+  // Seluruh siswa memakai bank skenario dan profil adaptasi yang sama.
+  const ageBand: SelfExpressionAgeBand = "umum";
   const timerProgress = Math.min(100, (elapsedSeconds / TOTAL_SECONDS) * 100);
 
   // PERUBAHAN: memilih ilustrasi sesuai kategori skenario.
@@ -211,11 +200,6 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
   remainingSeconds % 60,
 ).padStart(2, "0")}`;
 
-  const liveIndicators = useMemo(
-    () =>
-      scenario ? analyzeSelfExpressionResponse(responseText, scenario) : null,
-    [responseText, scenario],
-  );
 
   const {
     isListening,
@@ -305,6 +289,30 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
 
       const indicators = analyzeSelfExpressionResponse(cleanResponse, scenario);
 
+      // PERUBAHAN: rubrik memberi nilai dasar atas keberanian menjawab,
+      // kemudian menilai tiga dimensi isi tanpa menilai tata bahasa atau panjang kalimat.
+      const hasExpressionResponse = cleanResponse.trim().length > 0;
+      const score = hasExpressionResponse
+        ? Math.min(100,
+            30 +
+            (indicators.hasFeelingExpression || indicators.hasOpinionExpression ? 23 : 0) +
+            (indicators.hasActionChoice ? 23 : 0) +
+            (indicators.hasReason ? 24 : 0))
+        : 0;
+      const strengths = [
+        indicators.hasFeelingExpression || indicators.hasOpinionExpression ? "Kamu sudah menyampaikan perasaan atau pendapat." : "",
+        indicators.hasActionChoice ? "Kamu sudah menentukan tindakan yang ingin dilakukan." : "",
+        indicators.hasReason ? "Kamu sudah menjelaskan alasan pilihanmu." : "",
+      ].filter(Boolean);
+      if (hasExpressionResponse && strengths.length === 0) {
+        strengths.push("Kamu sudah berani menyampaikan jawaban dan mencoba menjelaskan pikiranmu.");
+      }
+      const growthAreas = [
+        !(indicators.hasFeelingExpression || indicators.hasOpinionExpression) ? "Coba ceritakan apa yang kamu rasakan atau pikirkan." : "",
+        !indicators.hasActionChoice ? "Coba jelaskan tindakan yang akan kamu lakukan." : "",
+        !indicators.hasReason ? "Coba tambahkan alasan mengapa kamu memilih tindakan itu." : "",
+      ].filter(Boolean);
+
       // PERUBAHAN: evaluasi berdasarkan panduan khusus skenario.
       const evaluation = evaluateSelfExpressionResponse(
         cleanResponse,
@@ -312,7 +320,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
         indicators,
       );
 
-      const currentProfile = loadSelfExpressionProfile(ageBand, grade, userId); // PERUBAHAN: profil adaptasi spesifik kelas.
+      const currentProfile = loadSelfExpressionProfile(userId); // Profil adaptasi berlaku umum untuk akun.
 
       // PERUBAHAN: hanya respons konstruktif yang boleh memenuhi
       // seluruh tiga dimensi untuk menaikkan kompleksitas.
@@ -332,7 +340,6 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
             ? window.crypto.randomUUID()
             : `self-expression-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
         activity: "self-expression",
-        grade,
         ageBand,
         scenarioId: scenario.id,
         scenarioTitle: scenario.title,
@@ -347,17 +354,20 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
         finishReason,
         indicators,
         evaluation, // PERUBAHAN: hasil evaluasi ikut disimpan.
+        score, // PERUBAHAN: skor formatif disimpan pada sesi.
+        strengths, // PERUBAHAN: simpan kelebihan siswa.
+        growthAreas, // PERUBAHAN: simpan saran pengembangan.
       };
 
       const sessionSaved = saveSelfExpressionSession(session, userId);
       const profileSaved = saveSelfExpressionProfile(updatedProfile, userId);
 
-      // PERUBAHAN: riwayat utama menyimpan durasi, kelas, kompleksitas, dan evaluasi.
+      // Riwayat utama menyimpan durasi, kompleksitas, dan evaluasi.
       const historySaved = saveActivityHistory({
         activity: "self-expression",
         completedAt: session.completedAt,
         totalItems: 1,
-        grade,
+        score, // PERUBAHAN: skor masuk ke laporan hasil belajar.
         durationSeconds,
         category: scenario.visualCategory ?? "Situasi sehari-hari",
         complexityUsed: scenario.complexity,
@@ -429,7 +439,6 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
         {
           clientSessionId: session.sessionId,
           activityType: "self-expression",
-          grade,
           completedAt: session.completedAt,
           durationSeconds,
           category: scenario.visualCategory ?? "Situasi sehari-hari",
@@ -438,7 +447,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
           difficultyChange: complexityChange,
           totalItems: 3,
           correctCount: indicators.completedDimensionsCount,
-          accuracy: null,
+          accuracy: score,
           indicators: {
             scenarioId: scenario.id,
             scenarioTitle: scenario.title,
@@ -478,7 +487,6 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
     [
       ageBand,
       elapsedSeconds,
-      grade,
       helpCount,
       helpShown,
       inputModes,
@@ -523,27 +531,13 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
     return () => window.clearInterval(timerId);
   }, [finished, started, startedAt]);
 
-  // Tampilkan pertanyaan pemandu secara adaptif bila respons belum memadai setelah 90 detik.
-  useEffect(() => {
-    if (!started || finished || helpShown || !scenario) return;
-    if (!shouldShowSelfExpressionHelp(elapsedSeconds, responseText, scenario)) {
-      return;
-    }
-
-    const helpTimer = window.setTimeout(() => {
-      setHelpShown(true);
-      setHelpCount((previous) => previous + 1);
-    }, 0);
-
-    return () => window.clearTimeout(helpTimer);
-  }, [elapsedSeconds, finished, helpShown, responseText, scenario, started]);
+  // PERUBAHAN: petunjuk tambahan hanya ditampilkan ketika diminta siswa.
 
   function startSession() {
-    const profile = loadSelfExpressionProfile(ageBand, grade, userId); // PERUBAHAN: gunakan profil kelas yang dipilih.
+    const profile = loadSelfExpressionProfile(userId); // Gunakan profil adaptasi umum milik akun.
     const selectedScenario = chooseSelfExpressionScenario(
       SELF_EXPRESSION_SCENARIOS,
       profile,
-      grade,
     );
 
     if (!selectedScenario) return;
@@ -605,9 +599,9 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
   }
 
   function showGuidanceManually() {
-    if (!helpShown) {
+    if (helpCount < 3) {
       setHelpShown(true);
-      setHelpCount((previous) => previous + 1);
+      setHelpCount((previous) => Math.min(3, previous + 1));
     }
   }
 
@@ -636,13 +630,12 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
   }
 
   return (
-    <main className="min-h-screen bg-[#F7FAFB]">
-      <SiteHeader />
+    <main className="student-game-page min-h-[calc(100vh-60px)] bg-transparent">
 
-      <section className="mx-auto max-w-[1400px] px-5 py-8 sm:px-8 sm:py-10 lg:px-12">
+      <section className="mx-auto max-w-[1240px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Link
-            href="/aktivitas"
+            href="/dashboard/aktivitas"
             className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#4E6B75] transition hover:text-[#0C3846]"
           >
             <i className="bi bi-arrow-left" aria-hidden="true" />
@@ -650,14 +643,11 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
           </Link>
 
           <div className="flex items-center gap-3 rounded-lg border border-[#D5E4E9] bg-white px-4 py-2">
-            <span className="text-xs font-semibold text-[#0C3846]">Profil belajar: Kelas {grade}</span>
-            <Link href="/profil?next=/aktivitas/self-expression" className="text-xs font-semibold text-[#2A7387] hover:underline">
-              Ubah profil
-            </Link>
+            <span className="text-xs font-semibold text-[#0C3846]">Tantangan adaptif berdasarkan hasilmu</span>
           </div>
         </div>
 
-        <div className="mt-6 rounded-xl border border-[#D5E4E9] bg-white p-6 sm:p-9">
+        <div className="mt-4 rounded-2xl border border-white/90 bg-white/82 p-5 shadow-[0_12px_34px_rgba(12,56,70,0.055)] backdrop-blur-xl sm:p-6">
           <header className="flex flex-col gap-3 border-b border-[#EBF4F7] pb-6 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-4">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#EBF4F7]">
@@ -688,9 +678,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                   aria-hidden="true"
                 />
                 <h2 className="text-lg font-bold text-[#0C3846]">
-                  {isLowerGrade
-                    ? "Yuk, ceritakan pendapatmu!"
-                    : "Sampaikan pendapat dan alasanmu."}
+                  Yuk, ceritakan pendapatmu!
                 </h2>
               </div>
               <p className="mt-2 text-sm leading-6 text-[#65828B]">
@@ -700,10 +688,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
               </p>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCEBF0] bg-white px-4 py-3">
-                <span className="text-sm font-semibold text-[#0C3846]">Profil belajar: Kelas {grade}</span>
-                <Link href="/profil?next=/aktivitas/self-expression" className="text-xs font-semibold text-[#2A7387] hover:underline">
-                  Ubah profil
-                </Link>
+                <span className="text-sm font-semibold text-[#0C3846]">Tantangan adaptif berdasarkan hasilmu</span>
               </div>
 
 
@@ -817,7 +802,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
               </div>
 
               {/* PERUBAHAN: kartu situasi menggunakan ilustrasi berdasarkan kategori. */}
-              <div className="mt-4 overflow-hidden rounded-3xl border border-[#DCEBF0] bg-white">
+              <div className="mt-4 overflow-hidden glass-card rounded-3xl border border-white/80 bg-white/70 shadow-[0_16px_45px_rgba(12,56,70,0.06)] backdrop-blur-xl">
                 <div className="grid gap-5 p-5 sm:grid-cols-[148px_minmax(0,1fr)] sm:items-center sm:p-6">
                   <div
                     className={`flex aspect-square items-center justify-center rounded-3xl ${scenarioVisual.backgroundClass}`}
@@ -864,7 +849,8 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
               />
 
               {/* PERUBAHAN: hasil prediksi FER selama sesi aktif. */}
-              <FacialExpressionPanel
+              <div className="hidden" aria-hidden="true">
+                <FacialExpressionPanel
                 enabled={facialAnalysisEnabled}
                 cameraActive={cameraActive}
                 isLoading={isFacialAnalysisLoading}
@@ -873,7 +859,8 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                 observationsCount={facialObservations.length}
                 speechSegmentCount={transcriptSegments.length}
                 error={facialAnalysisError}
-              />
+                />
+              </div>
 
               {/* Timer progress santai */}
               <div className="mt-5 rounded-xl bg-[#F7FBFC] p-4">
@@ -928,32 +915,26 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                 ))}
               </div>
 
-              {!helpShown && (
-                <div className="mt-4">
+              <div className="mt-4">
+                {helpCount < 3 ? (
                   <button
                     type="button"
                     onClick={showGuidanceManually}
-                    className="inline-flex items-center gap-2 text-xs font-semibold text-[#2A7387] transition hover:text-[#0C3846]"
+                    className="inline-flex items-center gap-2 rounded-full border border-[#DCEBF0] bg-white/75 px-4 py-2 text-xs font-semibold text-[#2A7387] shadow-sm backdrop-blur-xl transition hover:bg-white"
                   >
                     <i className="bi bi-lightbulb" aria-hidden="true" />
-                    Butuh pertanyaan pemandu?
+                    Lihat petunjuk ({helpCount}/3)
                   </button>
-                </div>
-              )}
-
-              {helpShown && (
-                <div className="mt-4 rounded-2xl border border-[#DCEBF0] bg-[#FFF8E8] p-4">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#76551B]">
-                    <i className="bi bi-lightbulb" aria-hidden="true" />
-                    Pertanyaan pemandu
+                ) : (
+                  <p className="text-xs text-[#82969D]">Semua petunjuk sudah digunakan.</p>
+                )}
+                {helpShown && helpCount > 0 && (
+                  <div className="mt-3 rounded-2xl border border-[#F2E5C8] bg-[#FFF9EC]/85 p-4 backdrop-blur-xl">
+                    <p className="text-xs font-bold text-[#76551B]">Petunjuk {helpCount} dari 3</p>
+                    <p className="mt-2 text-sm leading-6 text-[#655638]">{scenario.guidancePrompts[helpCount - 1]}</p>
                   </div>
-                  <ul className="mt-2 space-y-1.5 text-sm leading-6 text-[#655638]">
-                    {scenario.guidancePrompts.map((prompt) => (
-                      <li key={prompt}>• {prompt}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+                )}
+              </div>
 
               <div className="mt-6">
                 <h2 className="text-base font-bold text-[#0C3846]">
@@ -1025,72 +1006,6 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                     {responseError}
                   </p>
                 )}
-
-                {/* PERUBAHAN: indikator disesuaikan dengan tiga dimensi adaptasi. */}
-                {liveIndicators && responseWordCount > 0 && (
-                  <div className="mt-4 rounded-2xl border border-[#DCEBF0] bg-[#F7FBFC] p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold text-[#173B46]">
-                        Kelengkapan jawaban
-                      </p>
-
-                      <p className="text-xs font-bold text-[#2A7387]">
-                        {liveIndicators.completedDimensionsCount}/3 aspek
-                      </p>
-                    </div>
-
-                    <div
-                      className="mt-3 h-2 overflow-hidden rounded-full bg-[#DCEBF0]"
-                      role="progressbar"
-                      aria-label="Aspek respons yang sudah disampaikan"
-                      aria-valuemin={0}
-                      aria-valuemax={3}
-                      aria-valuenow={liveIndicators.completedDimensionsCount}
-                    >
-                      <div
-                        className="h-full rounded-full bg-[#5AA6B8] transition-[width] duration-300"
-                        style={{
-                          width: `${(liveIndicators.completedDimensionsCount / 3) * 100}%`,
-                        }}
-                      />
-                    </div>
-
-                    <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                      {(
-                        [
-                          [
-                            "Perasaan atau pendapat",
-                            liveIndicators.hasFeelingExpression ||
-                              liveIndicators.hasOpinionExpression,
-                          ],
-                          ["Pilihan tindakan", liveIndicators.hasActionChoice],
-                          ["Alasan", liveIndicators.hasReason],
-                        ] as const
-                      ).map(([label, complete]) => (
-                        <div
-                          key={label}
-                          className="flex items-center gap-2 rounded-xl bg-white p-3"
-                        >
-                          <span
-                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                              complete ? "bg-[#438B63]" : "bg-[#C8D7DC]"
-                            }`}
-                            aria-hidden="true"
-                          />
-
-                          <span className="text-xs font-medium text-[#496C77]">
-                            {label}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <p className="mt-3 text-xs leading-5 text-[#8199A1]">
-                  Ucapan diubah menjadi teks (Bahasa Indonesia). CARAKA tidak
-                  menyimpan rekaman suara.
-                </p>
 
                 {interimTranscript && (
                   <p className="mt-3 rounded-xl bg-[#F1F7F9] p-3 text-sm leading-6 text-[#65828B]">
@@ -1170,7 +1085,8 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
             />
 
             {/* PERUBAHAN: ringkasan observasi visual setelah sesi selesai. */}
-            <FacialExpressionPanel
+            <div className="hidden" aria-hidden="true">
+              <FacialExpressionPanel
               enabled={facialAnalysisEnabled}
               cameraActive={cameraActive}
               isLoading={isFacialAnalysisLoading}
@@ -1180,7 +1096,8 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
               speechSegmentCount={transcriptSegments.length}
               error={facialAnalysisError}
               completed
-            />
+              />
+            </div>
 
             <button
               type="button"
@@ -1193,7 +1110,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
           )}
 
           {finished && !emptyTimeout && (
-            <div className="mt-8 rounded-3xl bg-[#F1F7F9] p-6 text-center sm:p-9">
+            <div className="mt-8 glass-card rounded-3xl border border-white/80 bg-white/70 p-6 text-center shadow-[0_18px_50px_rgba(12,56,70,0.08)] backdrop-blur-xl sm:p-9">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white">
                 <i
                   className="bi bi-chat-heart text-3xl text-[#2A7387]"
@@ -1222,7 +1139,7 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
               )}
 
               {sessionRecord && (
-                <div className="mx-auto mt-5 max-w-xl rounded-2xl border border-[#DCEBF0] bg-white p-5 text-left">
+                <div className="mt-5 w-full rounded-2xl border border-[#DCEBF0] bg-white p-5 text-left">
                   <p className="text-xs font-bold text-[#2A7387]">
                     RINGKASAN PENDAPATMU
                   </p>
@@ -1233,41 +1150,37 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                     {sessionRecord.responseText ||
                       "Belum ada jawaban yang dituliskan."}
                   </p>
-                  {/* PERUBAHAN: ringkasan menggunakan tiga dimensi evaluasi. */}
-                  <div className="mt-4 rounded-xl bg-[#F7FBFC] p-4">
-                    <p className="text-xs font-semibold text-[#65828B]">
-                      ASPEK YANG TERIDENTIFIKASI
-                    </p>
-
-                    <ul className="mt-3 space-y-2">
-                      {(
-                        [
-                          [
-                            "Perasaan atau pendapat",
-                            sessionRecord.indicators.hasFeelingExpression ||
-                              sessionRecord.indicators.hasOpinionExpression,
-                          ],
-                          [
-                            "Pilihan tindakan",
-                            sessionRecord.indicators.hasActionChoice,
-                          ],
-                          ["Alasan", sessionRecord.indicators.hasReason],
-                        ] as const
-                      ).map(([label, complete]) => (
-                        <li key={label} className="flex items-center gap-2 text-sm">
-                          <i
-                            className={`bi ${
-                              complete
-                                ? "bi-check-circle-fill text-[#438B63]"
-                                : "bi-circle text-[#A6B8BE]"
-                            }`}
-                            aria-hidden="true"
-                          />
-
-                          <span className="text-[#496C77]">{label}</span>
-                        </li>
-                      ))}
-                    </ul>
+                  <div className="mt-4 rounded-2xl bg-[#F7FBFC] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#2A7387]">Perkembangan cara menyampaikan pendapat</p>
+                        <p className="mt-1 text-2xl font-bold text-[#0C3846]">{getDevelopmentLevel(sessionRecord.score ?? 30).label}</p>
+                      </div>
+                      <span className="rounded-full bg-[#EAF5F0] px-3 py-1.5 text-xs font-bold text-[#397B5B]">
+                        {sessionRecord.indicators.completedDimensionsCount} dari 3 aspek tersampaikan
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-[#65828B]">{getDevelopmentLevel(sessionRecord.score ?? 30).description}</p>
+                    <details className="mt-4 rounded-xl border border-[#DCEBF0] bg-white/75">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 text-sm font-bold text-[#0C3846] [&::-webkit-details-marker]:hidden">
+                        Lihat penilaian jawaban
+                        <i className="bi bi-chevron-down text-[#65828B]" aria-hidden="true" />
+                      </summary>
+                      <div className="grid gap-3 border-t border-[#EAF1F3] p-3 sm:grid-cols-2">
+                      <div className="rounded-xl bg-[#EAF5F0] p-3">
+                        <p className="text-sm font-bold text-[#286447]">Kelebihanmu</p>
+                        <ul className="mt-2 space-y-1.5 text-sm leading-6 text-[#496C5A]">
+                          {(sessionRecord.strengths?.length ? sessionRecord.strengths : ["Kamu sudah mencoba menyampaikan pendapat."]).map((item) => <li key={item}>• {item}</li>)}
+                        </ul>
+                      </div>
+                      <div className="rounded-xl bg-[#FFF8E8] p-3">
+                        <p className="text-sm font-bold text-[#76551B]">Yang bisa dilatih</p>
+                        <ul className="mt-2 space-y-1.5 text-sm leading-6 text-[#806D48]">
+                          {(sessionRecord.growthAreas?.length ? sessionRecord.growthAreas : ["Terus berlatih menyampaikan pendapat."]).map((item) => <li key={item}>• {item}</li>)}
+                        </ul>
+                      </div>
+                      </div>
+                    </details>
                   </div>
                   <p className="mt-3 text-xs text-[#65828B]">
                     Waktu kegiatan:{" "}
@@ -1277,8 +1190,23 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                 </div>
               )}
 
-              <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-                {/* PERUBAHAN: pemutar dan unduhan dokumentasi setelah sesi. */}
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={resetSession}
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#0C3846] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#2A7387]"
+                >
+                  Mulai skenario baru
+                </button>
+                <Link
+                  href="/dashboard/aktivitas"
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#DCEBF0] bg-white px-5 py-3 text-sm font-bold text-[#0C3846] transition hover:border-[#9FD3E3]"
+                >
+                  Aktivitas lain
+                </Link>
+              </div>
+              <div className="mt-5 w-full">
+                {/* PERUBAHAN: dokumentasi ditempatkan setelah navigasi dan memakai lebar penuh. */}
                 <SessionMediaPanel
                   phase="finished"
                   cameraEnabled={cameraEnabled}
@@ -1297,19 +1225,6 @@ const remainingTimeLabel = `${Math.floor(remainingSeconds / 60)}:${String(
                   onClearRecording={clearRecording}
                 />
 
-                <button
-                  type="button"
-                  onClick={resetSession}
-                  className="min-h-12 rounded-xl bg-[#0C3846] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#2A7387]"
-                >
-                  Mulai skenario baru
-                </button>
-                <Link
-                  href="/aktivitas"
-                  className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[#DCEBF0] bg-white px-6 py-3 text-sm font-bold text-[#0C3846] transition hover:border-[#9FD3E3]"
-                >
-                  Aktivitas lain
-                </Link>
               </div>
             </div>
           )}

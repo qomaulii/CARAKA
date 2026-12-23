@@ -1,9 +1,7 @@
 
-import { getUserScopedStorageKey } from "@/lib/userScopedStorage";
+import { getUserScopedStorageKey } from "./userScopedStorage";
 import type {
-  SelfExpressionAgeBand,
   SelfExpressionComplexity,
-  SelfExpressionGrade,
   SelfExpressionIndicators,
   SelfExpressionProfile,
   SelfExpressionScenario,
@@ -56,6 +54,7 @@ export const SELF_EXPRESSION_ADAPTIVE_RULES: SelfExpressionRule[] = [
 ];
 
 const PROFILE_STORAGE_PREFIX = "self-expression:profile:v1:";
+const CURRENT_PROFILE_KEY = "self-expression:profile:v2:general";
 const SESSION_STORAGE_KEY = "self-expression:sessions:v1";
 const MAX_STORED_SESSIONS = 30;
 const COMPLEXITY_ORDER: SelfExpressionComplexity[] = [
@@ -812,20 +811,14 @@ export function evaluateSelfExpressionResponse(
   };
 }
 
-// PERUBAHAN: profil disimpan terpisah untuk setiap kelas dan mode umum.
-function getProfileStorageKey(grade: SelfExpressionGrade | null, userId?: string): string {
-  const profileId = grade === null ? "umum" : `kelas-${grade}`;
-  return getUserScopedStorageKey(userId, `${PROFILE_STORAGE_PREFIX}${profileId}`);
+// Profil adaptasi kini tunggal per akun, tidak dipisahkan berdasarkan kelas.
+function getProfileStorageKey(userId?: string): string {
+  return getUserScopedStorageKey(userId, CURRENT_PROFILE_KEY);
 }
 
-export function createDefaultSelfExpressionProfile(
-  ageBand: SelfExpressionAgeBand,
-  grade: SelfExpressionGrade | null = null,
-): SelfExpressionProfile {
+export function createDefaultSelfExpressionProfile(): SelfExpressionProfile {
   return {
-    ageBand,
-    grade, // PERUBAHAN: identitas kelas disimpan dalam profil.
-    complexity: grade === null ? "simple" : "medium",
+    complexity: "simple",
     lowIndicatorStreak: 0,
     sessionsCompleted: 0,
     recentScenarioIds: [],
@@ -834,59 +827,64 @@ export function createDefaultSelfExpressionProfile(
 }
 
 export function loadSelfExpressionProfile(
-  ageBand: SelfExpressionAgeBand,
-  grade: SelfExpressionGrade | null = null,
   userId?: string,
 ): SelfExpressionProfile {
-  const defaultProfile = createDefaultSelfExpressionProfile(
-    ageBand,
-    grade,
-  );
-
+  const defaultProfile = createDefaultSelfExpressionProfile();
   if (typeof window === "undefined") return defaultProfile;
 
   try {
-    const raw = window.localStorage.getItem(getProfileStorageKey(grade, userId));
-
-    if (!raw) return defaultProfile;
-
-    const parsed = JSON.parse(raw) as Partial<SelfExpressionProfile>;
-
-    // PERUBAHAN: profil yang tidak cocok dengan kelas tidak digunakan.
-    if (parsed.grade !== undefined && parsed.grade !== grade) {
-      return defaultProfile;
+    const currentKey = getProfileStorageKey(userId);
+    const currentRaw = window.localStorage.getItem(currentKey);
+    if (currentRaw) {
+      const parsed = JSON.parse(currentRaw) as Partial<SelfExpressionProfile> & { grade?: unknown; ageBand?: unknown };
+      const parsedProfile = { ...parsed };
+      delete parsedProfile.grade;
+      delete parsedProfile.ageBand;
+      const validComplexity = COMPLEXITY_ORDER.includes(parsedProfile.complexity as SelfExpressionComplexity);
+      return {
+        ...defaultProfile,
+        ...parsedProfile,
+        complexity: validComplexity ? (parsedProfile.complexity as SelfExpressionComplexity) : "simple",
+        lowIndicatorStreak: typeof parsed.lowIndicatorStreak === "number" && Number.isFinite(parsed.lowIndicatorStreak) ? Math.max(0, parsed.lowIndicatorStreak) : 0,
+        sessionsCompleted: typeof parsed.sessionsCompleted === "number" && Number.isFinite(parsed.sessionsCompleted) ? Math.max(0, parsed.sessionsCompleted) : 0,
+        recentScenarioIds: Array.isArray(parsed.recentScenarioIds) ? parsed.recentScenarioIds.filter((value): value is string => typeof value === "string").slice(0, 3) : [],
+      };
     }
 
-    const validComplexity = COMPLEXITY_ORDER.includes(
-      parsed.complexity as SelfExpressionComplexity,
-    );
+    // Ambil progres lama terbaru dari profil yang dahulu dipisahkan berdasarkan kelas.
+    const legacyProfiles: SelfExpressionProfile[] = [];
+    const legacyProfileKeys = [
+      `${PROFILE_STORAGE_PREFIX}umum`,
+      ...([3, 4, 5, 6] as const).map((grade) => `${PROFILE_STORAGE_PREFIX}kelas-${grade}`),
+    ];
+    for (const legacyKeyName of legacyProfileKeys) {
+      const legacyKey = getUserScopedStorageKey(userId, legacyKeyName);
+      const raw = window.localStorage.getItem(legacyKey);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw) as Partial<SelfExpressionProfile> & { grade?: unknown; ageBand?: unknown };
+        const parsedProfile = { ...parsed };
+        delete parsedProfile.grade;
+        delete parsedProfile.ageBand;
+        if (!COMPLEXITY_ORDER.includes(parsedProfile.complexity as SelfExpressionComplexity)) continue;
+        legacyProfiles.push({
+          ...defaultProfile,
+          ...parsedProfile,
+          complexity: parsedProfile.complexity as SelfExpressionComplexity,
+          lowIndicatorStreak: typeof parsed.lowIndicatorStreak === "number" ? Math.max(0, parsed.lowIndicatorStreak) : 0,
+          sessionsCompleted: typeof parsed.sessionsCompleted === "number" ? Math.max(0, parsed.sessionsCompleted) : 0,
+          recentScenarioIds: Array.isArray(parsed.recentScenarioIds) ? parsed.recentScenarioIds.filter((value): value is string => typeof value === "string").slice(0, 3) : [],
+        });
+      } catch {
+        // Abaikan profil lama yang tidak dapat dibaca.
+      }
+    }
 
-    return {
-      ...defaultProfile,
-      ...parsed,
-      ageBand,
-      grade,
-      complexity: validComplexity
-        ? (parsed.complexity as SelfExpressionComplexity)
-        : defaultProfile.complexity,
-      lowIndicatorStreak:
-        typeof parsed.lowIndicatorStreak === "number" &&
-        Number.isFinite(parsed.lowIndicatorStreak)
-          ? Math.max(0, parsed.lowIndicatorStreak)
-          : 0,
-      sessionsCompleted:
-        typeof parsed.sessionsCompleted === "number" &&
-        Number.isFinite(parsed.sessionsCompleted)
-          ? Math.max(0, parsed.sessionsCompleted)
-          : 0,
-      recentScenarioIds: Array.isArray(parsed.recentScenarioIds)
-        ? parsed.recentScenarioIds
-            .filter(
-              (value): value is string => typeof value === "string",
-            )
-            .slice(0, 3)
-        : [],
-    };
+    const migrated = legacyProfiles.sort(
+      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+    )[0] ?? defaultProfile;
+    window.localStorage.setItem(currentKey, JSON.stringify(migrated));
+    return migrated;
   } catch {
     return defaultProfile;
   }
@@ -897,13 +895,11 @@ export function saveSelfExpressionProfile(
   userId?: string,
 ): boolean {
   if (typeof window === "undefined") return false;
-
   try {
     window.localStorage.setItem(
-      getProfileStorageKey(profile.grade, userId),
+      getProfileStorageKey(userId),
       JSON.stringify(profile),
     );
-
     return true;
   } catch {
     return false;
@@ -934,57 +930,19 @@ export function saveSelfExpressionSession(
 export function chooseSelfExpressionScenario(
   scenarios: SelfExpressionScenario[],
   profile: SelfExpressionProfile,
-  selectedGrade?: SelfExpressionGrade | null,
 ): SelfExpressionScenario | null {
-  // Mode umum dapat menggunakan seluruh bank skenario.
-  let eligibleScenarios: SelfExpressionScenario[];
-
-  if (profile.ageBand === "umum") {
-    eligibleScenarios = scenarios;
-  } else if (selectedGrade !== null && selectedGrade !== undefined) {
-    // PERUBAHAN: utamakan skenario dengan kelas yang tepat.
-    const exactGradeScenarios = scenarios.filter(
-      (item) => item.grade === selectedGrade,
-    );
-
-    // Data lama tanpa grade hanya menjadi fallback sementara.
-    const legacyScenarios = scenarios.filter(
-      (item) =>
-        item.grade === undefined &&
-        item.ageBand === profile.ageBand,
-    );
-
-    eligibleScenarios =
-      exactGradeScenarios.length > 0
-        ? exactGradeScenarios
-        : legacyScenarios;
-  } else {
-    eligibleScenarios = scenarios.filter(
-      (item) => item.ageBand === profile.ageBand,
-    );
-  }
-
-  if (eligibleScenarios.length === 0) return null;
-
-  // Ambil skenario berdasarkan kompleksitas profil.
-  const candidates = eligibleScenarios.filter(
+  // Semua skenario dapat dipakai; metadata kelas pada JSON bukan filter siswa.
+  const candidates = scenarios.filter(
     (item) => item.complexity === profile.complexity,
   );
-
   if (candidates.length === 0) return null;
 
-  // Hindari pengulangan tiga skenario terakhir.
   const notRecentlyUsed = candidates.filter(
     (item) => !profile.recentScenarioIds.includes(item.id),
   );
+  const finalCandidates = notRecentlyUsed.length > 0 ? notRecentlyUsed : candidates;
 
-  const finalCandidates =
-    notRecentlyUsed.length > 0 ? notRecentlyUsed : candidates;
-
-  return (
-    finalCandidates[Math.floor(Math.random() * finalCandidates.length)] ??
-    null
-  );
+  return finalCandidates[Math.floor(Math.random() * finalCandidates.length)] ?? null;
 }
 
 function changeComplexity(

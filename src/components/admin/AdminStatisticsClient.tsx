@@ -11,7 +11,7 @@ import {
   formatDifficultyChangeLabel,
   formatDifficultyLabel,
 } from "@/lib/admin/analytics";
-import type { AdminDataset, GradeFilter, PeriodFilter, StudentGrade } from "@/lib/admin/types";
+import type { AdminDataset, PeriodFilter } from "@/lib/admin/types";
 import {
   AdminActivityBarChart,
   AdminDailyTrendChart,
@@ -32,8 +32,6 @@ const RULE_LABELS: Record<string, string> = {
     "Self-Expression: Pertahankan kompleksitas skenario",
 };
 
-const GRADES: StudentGrade[] = [3, 4, 5, 6];
-
 export default function AdminStatisticsClient({
   dataset,
   serverNowMs,
@@ -42,11 +40,10 @@ export default function AdminStatisticsClient({
   serverNowMs: number;
 }) {
   const [period, setPeriod] = useState<PeriodFilter>("30d");
-  const [grade, setGrade] = useState<GradeFilter>("all");
 
   const filteredSessions = useMemo(
-    () => filterSessions(dataset.sessions, period, grade, serverNowMs),
-    [dataset.sessions, period, grade, serverNowMs],
+    () => filterSessions(dataset.sessions, period, serverNowMs),
+    [dataset.sessions, period, serverNowMs],
   );
 
   const activityCounts = useMemo(
@@ -62,18 +59,6 @@ export default function AdminStatisticsClient({
   const dailySeries = useMemo(
     () => computeDailyActivitySeries(filteredSessions, 14, serverNowMs),
     [filteredSessions, serverNowMs],
-  );
-
-  const gradeMatrix = useMemo(
-    () =>
-      GRADES.map((g) => {
-        const gradeSessions = filteredSessions.filter((s) => s.grade === g);
-        return {
-          grade: g,
-          ...computeActivityCounts(gradeSessions),
-        };
-      }),
-    [filteredSessions],
   );
 
   const studentNameMap = useMemo(() => {
@@ -100,12 +85,7 @@ export default function AdminStatisticsClient({
           </p>
         </div>
 
-        <AdminFilterBar
-          period={period}
-          grade={grade}
-          onPeriodChange={setPeriod}
-          onGradeChange={setGrade}
-        />
+        <AdminFilterBar period={period} onPeriodChange={setPeriod} />
       </div>
 
       {dataset.sessionsError && (
@@ -131,7 +111,7 @@ export default function AdminStatisticsClient({
         <AdminEmptyState
           icon="bi-bar-chart-line"
           title="Belum ada data statistik"
-          description="Belum ada sesi pembelajaran yang cocok dengan filter periode dan kelas saat ini."
+          description="Belum ada sesi pembelajaran yang cocok dengan filter periode saat ini."
         />
       ) : (
         <>
@@ -186,41 +166,6 @@ export default function AdminStatisticsClient({
               </div>
             </section>
           </div>
-
-          {/* Matriks Kelas x Aktivitas */}
-          <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
-            <h2 className="text-lg font-bold text-[#0C3846]">
-              Sebaran Sesi per Kelas
-            </h2>
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-[#DCEBF0] bg-[#F7FBFC] text-xs font-bold text-[#65828B] uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Kelas</th>
-                    <th className="px-4 py-3">Knowledge</th>
-                    <th className="px-4 py-3">Creativity</th>
-                    <th className="px-4 py-3">Self-Expression</th>
-                    <th className="px-4 py-3 text-right">Total Sesi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EEF5F7]">
-                  {gradeMatrix.map((row) => (
-                    <tr key={row.grade}>
-                      <td className="px-4 py-3 font-bold text-[#0C3846]">
-                        Kelas {row.grade}
-                      </td>
-                      <td className="px-4 py-3">{row.knowledge}</td>
-                      <td className="px-4 py-3">{row.creativity}</td>
-                      <td className="px-4 py-3">{row.selfExpression}</td>
-                      <td className="px-4 py-3 text-right font-bold text-[#2A7387]">
-                        {row.total}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
 
           {/* E. Statistik Adaptasi */}
           <section className="rounded-xl border border-[#D5E4E9] bg-white p-6">
@@ -346,8 +291,7 @@ export default function AdminStatisticsClient({
                             {studentNameMap.get(rec.userId) ?? "Siswa"}
                           </Link>
                           <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#2A7387] ring-1 ring-[#DCEBF0]">
-                            {formatActivityLabel(rec.activityType)} · Kelas{" "}
-                            {rec.grade}
+                            {formatActivityLabel(rec.activityType)}
                           </span>
                           <span className="rounded-full bg-white px-2.5 py-0.5 text-[#496C77] ring-1 ring-[#DCEBF0]">
                             {formatDifficultyLabel(rec.difficultyBefore)} →{" "}

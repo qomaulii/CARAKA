@@ -4,6 +4,9 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
 const eslintConfig = defineConfig([
+  {
+    ignores: [".agents/**"], // PERUBAHAN: Abaikan folder skill dari pemeriksaan ESLint.
+  },
   ...nextVitals,
   ...nextTs,
   globalIgnores([

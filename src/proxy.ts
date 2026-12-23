@@ -8,8 +8,11 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/", // PERUBAHAN: segarkan sesi juga saat pengguna membuka domain utama. 
     "/admin",
     "/admin/:path*",
+    "/dashboard",
+    "/dashboard/:path*",
     "/aktivitas/:path*",
     "/masuk",
     "/daftar",
